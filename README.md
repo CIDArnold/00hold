@@ -1,0 +1,111 @@
+# 00hold · 零零后
+
+> 你是重生的 00 后，回到了 2004 年的北方农村。这一次，童年要重新过一遍，大事也要干一场。
+
+**零零后**是一款单机 2D 像素游戏：主角带着前世记忆重生到 2000 年的北方村庄（豫 / 冀 / 鲁风貌），2004 年 4 岁
+开智。6 岁起解锁三大玩法——**种地、炒股、开厂**。种地借鉴《星露谷物语》，炒股用真实历史指数走势，
+开厂需要说服父母配合。
+
+这个项目想做的事只有一件：**让玩家想起自己的小时候。** 压水井、晒谷场、一毛钱的冰袋、夏天的知了声、
+村里的水泥路和土路——每一样都可能是一个人的童年。
+
+完整设计见 [docs/design/00_core_design.md](docs/design/00_core_design.md)。
+
+## 当前状态
+
+**第 1 期开发中，尚无可玩版本。** 规则层已经写完并测试：
+
+- 作物配置表与校验，收录 9 种北方作物（`game/data/crops.tsv`）
+- 农田规则：锄地 → 播种 → 浇水 → 生长 → 成熟 → 收获，含换季枯死
+- 格子背包、游戏日历（季 / 天 / 小时）、存档数据校验
+- **93 个单元测试，全部通过**
+
+第 1 期 demo 的目标：开智序章 → 幼儿园 → 2006 年爷爷给自留地 → 种出第一茬萝卜 → 赶集卖钱 → 第一桶金。
+
+## 本地运行
+
+需要 [Godot 4.7.2](https://godotengine.org/download/archive/)（标准版即可，无需 .NET 版）。
+
+```bash
+git clone https://github.com/CIDArnold/00hold.git
+cd 00hold
+```
+
+用 Godot 项目管理器导入 `game/` 目录下的 `project.godot`，按 **F5** 运行。
+
+### 运行测试
+
+把下面的路径换成你本机的 Godot 可执行文件路径：
+
+```bash
+# Windows
+Godot_v4.7.2-stable_win64_console.exe --headless --path game -s res://addons/gut/gut_cmdln.gd
+
+# macOS / Linux
+godot --headless --path game -s res://addons/gut/gut_cmdln.gd
+```
+
+测试结果同时写入 `game/test-results/junit.xml`。每次向 `main` 分支推送或提交 PR，GitHub Actions 会自动运行全部测试。
+
+> 注意：脚本有解析错误时 Godot 进程的退出码仍可能是 0，所以判断测试是否通过要看输出里的 `All tests passed!`，
+> 而不能只看退出码。
+
+## 操作
+
+画面层（行走、交互、界面）尚未开发，目前用编辑器运行只能看到左上角的日期时钟。已完成的规则层见上面的"当前状态"。
+
+## 技术栈
+
+| 技术 | 用途 |
+|---|---|
+| Godot 4.7.2 | 游戏引擎 |
+| GDScript | 游戏逻辑（全部变量与函数显式标注类型） |
+| GUT 9.6.1 | 单元测试 |
+| GitHub Actions | 持续集成 |
+
+## 项目结构
+
+```
+00hold/
+├── game/                      # Godot 工程
+│   ├── project.godot          # 含 6 条"违规即报错"的静态检查设置
+│   ├── data/crops.tsv         # 作物配置表（改数值只改这里）
+│   ├── scripts/
+│   │   ├── core/              # 规则层：纯逻辑，不依赖任何节点，全部带单元测试
+│   │   └── world/             # 世界层：把玩家操作翻译成对规则层的调用
+│   ├── scenes/world/          # 主场景
+│   ├── tests/unit/            # 单元测试
+│   └── addons/gut/            # 测试框架（第三方，MIT）
+├── docs/
+│   ├── CONTRIBUTING.md        # 开发规范（必读）
+│   ├── design/                # 设计文档
+│   └── devlog/                # 开发日志
+└── .github/workflows/tests.yml
+```
+
+## 开发规范
+
+核心原则只有四条，完整版见 [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md)：
+
+1. **规则与画面分离。** `scripts/core/` 下的代码不引用任何节点类，因此可以脱离画面单独测试。
+2. **数据驱动。** 作物、物品等用配置表定义，规则代码只读表；加一种作物不需要改代码。
+3. **显式类型。** 所有变量和函数参数都写明类型。6 条静态检查规则在 `project.godot` 里设为"违规即报错"，
+   不规范的脚本无法加载，测试会直接失败。
+4. **规则改动必须带测试。** 覆盖成功、失败和边界三种情况。
+
+## 参与贡献
+
+欢迎 issue 和 pull request。提交前请确认：本地测试全部通过；新增的规则有对应测试；
+一个 PR 只做一件事。详见 [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md)。
+
+## 致谢
+
+- 玩法灵感来自 ConcernedApe 的《Stardew Valley》与《牧场物语》系列。本项目与它们没有任何关联，
+  不使用其任何素材或代码。
+- 单元测试使用 [GUT](https://github.com/bitwes/Gut)（MIT）。
+- 立项调研时阅读过 [godot4-cozy-rpg-starter-template](https://github.com/jameswilliamhoward3-wq/godot4-cozy-rpg-starter-template)
+  （MIT）等开源农场项目的源码；本项目未复制其中任何代码。
+
+## 许可证
+
+代码以 [MIT 许可证](LICENSE) 开源。第三方组件的版权声明见 LICENSE 文件。
