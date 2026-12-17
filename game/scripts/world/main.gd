@@ -72,6 +72,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_4: tool = Tool.HAND
 		KEY_E: _interact()
 		KEY_R: _sell_at_well()
+		KEY_K: _go_kindergarten()
 		KEY_T: _sleep()
 		_:
 			return
@@ -255,13 +256,23 @@ func _crops_db() -> CropDatabase:
 	return value
 
 
+## 走到院门口按 K：去幼儿园（第 1 期从主场景直接进入摘要日演示）。
+func _go_kindergarten() -> void:
+	var player_cell := _ground.local_to_map(_ground.to_local(_player.global_position))
+	var gate := Vector2i(8, 6)  # 院门的栅栏格
+	if (player_cell - gate).length() > 2.0:
+		_show_hint("要走到院门口（木栅栏）才能去幼儿园")
+		return
+	var _switched: Error = get_tree().change_scene_to_file("res://scenes/world/Kindergarten.tscn")
+
+
 func _update_hud() -> void:
 	var calendar: GameCalendar = world["calendar"]
 	var bank: PiggyBank = world["bank"]
 	var bag: Backpack = world["backpack"]
 	_top_bar.text = "第%d年 %s %d日  %s   存钱罐：%d 角" % [
 		calendar.year, calendar.season_name(), calendar.day, calendar.clock_text(), bank.balance]
-	_bottom_bar.text = "工具：%s（1-4 换）   E 干活   R 井旁卖货   T 睡觉存档   种子×%d 萝卜×%d" % [
+	_bottom_bar.text = "工具：%s（1-4 换）   E 干活   R 井旁卖货   K 门口上幼儿园   T 睡觉存档   种子×%d 萝卜×%d" % [
 		TOOL_NAMES[tool], bag.count_of(&"seed_radish"), bag.count_of(&"radish")]
 
 

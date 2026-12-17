@@ -1,0 +1,74 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/kindergarten.gd" id="1_kg"]
+[ext_resource type="Texture2D" path="res://assets/art/tiles.png" id="2_tiles"]
+[ext_resource type="Texture2D" path="res://assets/art/player.png" id="3_player"]
+
+[sub_resource type="TileSetAtlasSource" id="atlas"]
+texture = ExtResource("2_tiles")
+texture_region_size = Vector2i(16, 16)
+0:0/0 = 0
+1:0/0 = 0
+2:0/0 = 0
+3:0/0 = 0
+4:0/0 = 0
+5:0/0 = 0
+6:0/0 = 0
+7:0/0 = 0
+8:0/0 = 0
+9:0/0 = 0
+10:0/0 = 0
+11:0/0 = 0
+12:0/0 = 0
+13:0/0 = 0
+14:0/0 = 0
+15:0/0 = 0
+
+[sub_resource type="TileSet" id="tileset"]
+tile_size = Vector2i(16, 16)
+sources/0 = SubResource("atlas")
+
+[node name="Kindergarten" type="Node2D"]
+script = ExtResource("1_kg")
+
+[node name="Ground" type="TileMapLayer" parent="."]
+tile_set = SubResource("tileset")
+
+[node name="Player" type="CharacterBody2D" parent="."]
+position = Vector2(160, 120)
+
+[node name="Sprite" type="Sprite2D" parent="Player"]
+position = Vector2(0, -6)
+texture = ExtResource("3_player")
+hframes = 3
+vframes = 4
+
+[node name="Shape" type="CollisionShape2D" parent="Player"]
+
+[node name="Camera" type="Camera2D" parent="Player"]
+zoom = Vector2(1, 1)
+
+[node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="TopBar" type="Label" parent="HUD"]
+offset_left = 4.0
+offset_top = 3.0
+offset_right = 500.0
+offset_bottom = 20.0
+
+[node name="Choice" type="Label" parent="HUD"]
+offset_left = 4.0
+offset_top = 24.0
+offset_right = 500.0
+offset_bottom = 60.0
+
+[node name="BottomBar" type="Label" parent="HUD"]
+offset_left = 4.0
+offset_top = -22.0
+offset_right = 500.0
+offset_bottom = -6.0
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_vertical = 0
