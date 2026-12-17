@@ -50,7 +50,7 @@ func _ready() -> void:
 		assert(added == 5, "新背包应能放下初始种子")
 	_build_map()
 	_update_hud()
-	_show_hint("2004 年春。爷爷：这半分地给你耍，别糟蹋了。按 1-4 换工具，E 对着地干活，T 睡觉存档")
+	_show_hint("爷爷：这块地给你耍。按 1 拿锄头，对着地按 E 翻土")
 
 
 func _process(delta: float) -> void:
@@ -113,7 +113,8 @@ func _interact() -> void:
 	var cell := _facing_cell()
 	var index := _plot_index_at(cell)
 	if index < 0:
-		_show_hint("这里不是田地")
+		# 面前不是田地时，告诉玩家该怎么站
+		_show_hint("这里不是田地。走到田边，让面前的格子对准田（脚下不算）")
 		return
 	var plot: FarmPlot = world["plots"][index]
 	var calendar: GameCalendar = world["calendar"]
@@ -121,27 +122,33 @@ func _interact() -> void:
 	match tool:
 		Tool.HOE:
 			if plot.till():
-				_show_hint("翻好了地")
+				_show_hint("翻好了地。按 2 换种子，再按 E 播种")
 			else:
-				_show_hint("这块地现在不能锄")
+				_show_hint("这块地现在不能锄（只有长草的荒地能锄）")
 		Tool.SEED:
 			if plot.plant(&"radish", calendar.season_name(), bag):
-				_show_hint("种下了萝卜（还剩 %d 颗种子）" % bag.count_of(&"seed_radish"))
+				_show_hint("种下了萝卜（还剩 %d 颗）。按 3 换水壶浇水" % bag.count_of(&"seed_radish"))
+			elif plot.state != FarmPlot.State.TILLED:
+				_show_hint("要先锄地：按 1 换锄头，对这块地按 E")
+			elif not _crops_db().get_crop(&"radish").grows_in(calendar.season_name()):
+				_show_hint("现在不是种萝卜的季节（%s）" % calendar.season_name())
+			elif bag.count_of(&"seed_radish") <= 0:
+				_show_hint("种子用完了")
 			else:
-				_show_hint("种不了：要先锄地、有种子，且是当季")
+				_show_hint("种不下去")
 		Tool.CAN:
 			if plot.water():
-				_show_hint("浇了水")
+				_show_hint("浇了水。浇水后的地每天长一点，按 T 睡觉推进")
 			else:
-				_show_hint("不需要浇水")
+				_show_hint("这块地现在不需要浇水")
 		Tool.HAND:
 			var harvested: int = plot.harvest(bag)
 			if harvested > 0:
-				_show_hint("收了 %d 个萝卜！" % harvested)
+				_show_hint("收了 %d 个萝卜！到压水井旁按 R 卖掉" % harvested)
 			elif plot.state == FarmPlot.State.READY:
 				_show_hint("背包放不下了")
 			else:
-				_show_hint("还没熟")
+				_show_hint("还没熟（浇水天数不够）")
 	_paint_plot(index)
 	_update_hud()
 
@@ -242,6 +249,11 @@ func _paint_plot(index: int) -> void:
 
 
 # ---------- 界面 ----------
+
+func _crops_db() -> CropDatabase:
+	var value: Variant = world["crops"]
+	return value
+
 
 func _update_hud() -> void:
 	var calendar: GameCalendar = world["calendar"]
