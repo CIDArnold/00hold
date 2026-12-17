@@ -1,0 +1,16 @@
+0: grass
+1: dirt
+2: cement
+3: weedy
+4: soil_dry
+5: soil_wet
+6: wood
+7: wall
+8: roof
+9: water
+10: tree
+11: fence
+12: well
+13: crop0
+14: crop1
+15: crop2

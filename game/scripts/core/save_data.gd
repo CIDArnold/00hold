@@ -68,8 +68,20 @@ static func get_string(data: Dictionary, key: String, out_value: Array) -> bool:
 	return false
 
 
-## 读嵌套的字典。
+## 读嵌套的字典。out_value 是长度为 1 的 Array，元素类型未知；
+## 如果调用方需要确定的 Dictionary 类型（例如传给 from_dict），请用 get_typed_dict。
 static func get_dict(data: Dictionary, key: String, out_value: Array) -> bool:
+	if not data.has(key):
+		return false
+	var raw: Variant = data[key]
+	if raw is Dictionary:
+		out_value[0] = raw
+		return true
+	return false
+
+
+## 读嵌套的字典，结果写进 Array[Dictionary]——取出的元素直接就是 Dictionary 类型。
+static func get_typed_dict(data: Dictionary, key: String, out_value: Array[Dictionary]) -> bool:
 	if not data.has(key):
 		return false
 	var raw: Variant = data[key]

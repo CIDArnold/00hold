@@ -1,92 +1,238 @@
 extends Node2D
-## 游戏主场景：把"规则对象"和"画面节点"接起来的地方。
+## 游戏主场景：把规则层（core/）接到画面上。
 ##
-## 分层约定（见 CONTRIBUTING.md）：
-##   - core/ 下的类只管规则，不认识任何节点。本脚本负责创建它们、把玩家的操作翻译成对规则的调用，
-##     再根据规则的结果更新画面。
-##   - 所有会进存档的数据都来自 core/ 的对象，本脚本不另外保存一份。
+## 分层约定（见 CONTRIBUTING.md）：本脚本只做三件事——
+##   ① 初始化规则对象与地图画面
+##   ② 把按键翻译成对规则层的调用
+##   ③ 把规则层的状态画出来
+## 游戏规则本身全部在 core/，本脚本不保存任何"真相"。
 
-const TILE_SIZE := 16
-const STARTING_RADISH_SEEDS := 6
+const TILE := 16
+const FARM_ORIGIN := Vector2i(7, 7)      # 农田左上角（格子坐标）
 const FARM_COLUMNS := 4
-const FARM_ROWS := 3
-const HOURS_PER_SECOND := 0.05  # 游戏内每小时 = 现实 20 秒
+const FARM_ROWS := 2
+const WORLD_SIZE := Vector2i(20, 15)     # 地图尺寸（格子）
+const HOUSE_RECT := Rect2i(2, 2, 5, 4)   # 房子占用的格子
+const MOVE_SPEED := 90.0
+const HOURS_PER_SECOND := 0.15           # 游戏内每小时 = 现实约 6.7 秒
+const SAVE_PATH := "user://save_1.json"
 
-var crops: CropDatabase
-var calendar: GameCalendar
-var backpack: Backpack
-var plots: Array[FarmPlot] = []
+enum Tool { HOE, SEED, CAN, HAND }
+const TOOL_NAMES := {Tool.HOE: "锄头", Tool.SEED: "萝卜种子", Tool.CAN: "水壶", Tool.HAND: "空手"}
+
+## 图集列号（与 assets/art/tiles_index.txt 一致）
+const T := {"grass": 0, "dirt": 1, "cement": 2, "weedy": 3, "soil_dry": 4, "soil_wet": 5,
+			"wood": 6, "wall": 7, "roof": 8, "water": 9, "tree": 10, "fence": 11,
+			"well": 12, "crop0": 13, "crop1": 14, "crop2": 15}
+
+var world: Dictionary = {}
+var tool: int = Tool.HAND
 
 var _hours_per_second: float = HOURS_PER_SECOND
+var _facing := Vector2.DOWN
 
-@onready var _hud: Label = $HUD/ClockLabel
+@onready var _ground: TileMapLayer = $Ground
+@onready var _player: CharacterBody2D = $Player
+@onready var _sprite: Sprite2D = $Player/Sprite
+@onready var _top_bar: Label = $HUD/TopBar
+@onready var _bottom_bar: Label = $HUD/BottomBar
+@onready var _hint: Label = $HUD/Hint
 
 
 func _ready() -> void:
-	crops = CropDatabase.new()
-	if not crops.load_from_file():
-		# 界面层负责把规则层的失败提示出来；规则层自己不调用 push_error
-		push_error("主场景：作物配置表加载失败：%s" % crops.last_error)
-		set_process(false)
-		_hud.text = "配置表加载失败，请查看日志"
-		return
-	calendar = GameCalendar.new()
-	backpack = _create_starting_backpack()
-	_create_farm(FARM_COLUMNS, FARM_ROWS)
+	world = GameSave.new_empty_world(FARM_COLUMNS * FARM_ROWS)
+	var loaded: bool = GameSave.load_game(world, SAVE_PATH)
+	if not loaded:
+		var bag: Backpack = world["backpack"]
+		var added: int = bag.add_item(&"seed_radish", 5)
+		assert(added == 5, "新背包应能放下初始种子")
+	_build_map()
 	_update_hud()
+	_show_hint("2004 年春。爷爷：这半分地给你耍，别糟蹋了。按 1-4 换工具，E 对着地干活，T 睡觉存档")
 
 
 func _process(delta: float) -> void:
+	var calendar: GameCalendar = world["calendar"]
 	var days: int = calendar.pass_hours(delta * _hours_per_second)
 	for _day in days:
 		_advance_all_plots()
 	_update_hud()
 
 
-func _create_starting_backpack() -> Backpack:
-	var bag := Backpack.new(12)
-	var added: int = bag.add_item(&"seed_radish", STARTING_RADISH_SEEDS)
-	assert(added == STARTING_RADISH_SEEDS, "新背包应能放下全部初始种子")
-	return bag
+func _unhandled_input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if key == null or not key.pressed or key.echo:
+		return
+	match key.keycode:
+		KEY_1: tool = Tool.HOE
+		KEY_2: tool = Tool.SEED
+		KEY_3: tool = Tool.CAN
+		KEY_4: tool = Tool.HAND
+		KEY_E: _interact()
+		KEY_T: _sleep()
+		_:
+			return
+	_update_hud()
 
 
-## 创建 rows × columns 块农田，按行主序排列。
-func _create_farm(columns: int, rows: int) -> void:
-	for _index in columns * rows:
-		plots.append(FarmPlot.new(crops))
+func _physics_process(_delta: float) -> void:
+	var direction := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+	_player.velocity = direction * MOVE_SPEED
+	var _slid: bool = _player.move_and_slide()
+	if direction != Vector2.ZERO:
+		_facing = direction.normalized()
+		# 走路动画：图集 3 列循环，按朝向选行
+		_sprite.frame = (int(Time.get_ticks_msec() / 140.0) % 3) + _row_for(_facing) * 3
 
 
-## 上一次跨天时，枯死和成熟的地块各有多少块。界面层用它提示"有 2 块地熟了"。
-var last_withered_count: int = 0
-var last_ready_count: int = 0
+func _row_for(direction: Vector2) -> int:
+	if absf(direction.x) > absf(direction.y):
+		return 2 if direction.x > 0 else 1
+	return 0 if direction.y > 0 else 3
+
+
+func _facing_cell() -> Vector2i:
+	var player_cell := _ground.local_to_map(_ground.to_local(_player.global_position))
+	var offset := Vector2i(_facing.normalized().round())
+	return player_cell + offset if _facing != Vector2.ZERO else player_cell
+
+
+# ---------- 与农田互动 ----------
+
+func _plot_index_at(cell: Vector2i) -> int:
+	var local := cell - FARM_ORIGIN
+	if local.x < 0 or local.y < 0 or local.x >= FARM_COLUMNS or local.y >= FARM_ROWS:
+		return -1
+	return local.y * FARM_COLUMNS + local.x
+
+
+func _interact() -> void:
+	var cell := _facing_cell()
+	var index := _plot_index_at(cell)
+	if index < 0:
+		_show_hint("这里不是田地")
+		return
+	var plot: FarmPlot = world["plots"][index]
+	var calendar: GameCalendar = world["calendar"]
+	var bag: Backpack = world["backpack"]
+	match tool:
+		Tool.HOE:
+			if plot.till():
+				_show_hint("翻好了地")
+			else:
+				_show_hint("这块地现在不能锄")
+		Tool.SEED:
+			if plot.plant(&"radish", calendar.season_name(), bag):
+				_show_hint("种下了萝卜（还剩 %d 颗种子）" % bag.count_of(&"seed_radish"))
+			else:
+				_show_hint("种不了：要先锄地、有种子，且是当季")
+		Tool.CAN:
+			if plot.water():
+				_show_hint("浇了水")
+			else:
+				_show_hint("不需要浇水")
+		Tool.HAND:
+			var harvested: int = plot.harvest(bag)
+			if harvested > 0:
+				_show_hint("收了 %d 个萝卜！" % harvested)
+			elif plot.state == FarmPlot.State.READY:
+				_show_hint("背包放不下了")
+			else:
+				_show_hint("还没熟")
+	_paint_plot(index)
+	_update_hud()
+
+
+func _sleep() -> void:
+	var calendar: GameCalendar = world["calendar"]
+	var plots: Array = world["plots"]
+	for plot_index: int in plots.size():
+		_advance_plot(plot_index)
+	calendar.sleep_to_next_day()
+	_update_map()
+	var saved: bool = GameSave.save_game(world, SAVE_PATH)
+	_show_hint("睡了一觉，%s %d 日（%s）" % [
+		calendar.season_name(), calendar.day, "已存档" if saved else "存档失败！"])
+	_update_hud()
 
 
 func _advance_all_plots() -> void:
-	var withered: int = 0
-	var ready: int = 0
-	for plot in plots:
-		var outcome: FarmPlot.DayOutcome = plot.advance_day(calendar.season_name())
-		match outcome:
-			FarmPlot.DayOutcome.WITHERED:
-				withered += 1
-			FarmPlot.DayOutcome.READY:
-				ready += 1
-	last_withered_count = withered
-	last_ready_count = ready
+	var plots: Array = world["plots"]
+	for plot_index: int in plots.size():
+		_advance_plot(plot_index)
 
 
-## 把格子坐标换算成农田序号；不在农田范围内返回 -1。
-func plot_index_at(cell: Vector2i, origin: Vector2i) -> int:
-	var local: Vector2i = cell - origin
-	if local.x < 0 or local.y < 0 or local.x >= FARM_COLUMNS:
-		return -1
-	var index: int = local.y * FARM_COLUMNS + local.x
-	return index if index < plots.size() else -1
+func _advance_plot(index: int) -> void:
+	var plot: FarmPlot = world["plots"][index]
+	var calendar: GameCalendar = world["calendar"]
+	var _outcome: FarmPlot.DayOutcome = plot.advance_day(calendar.season_name())
+	_paint_plot(index)
 
 
-static func cell_to_world(cell: Vector2i) -> Vector2:
-	return Vector2(cell * TILE_SIZE) + Vector2(TILE_SIZE, TILE_SIZE) * 0.5
+# ---------- 地图 ----------
 
+func _build_map() -> void:
+	for y in WORLD_SIZE.y:
+		for x in WORLD_SIZE.x:
+			var cell := Vector2i(x, y)
+			var tile: int = T["grass"]
+			if HOUSE_RECT.has_point(cell):
+				tile = T["roof"] if cell.y == HOUSE_RECT.position.y else T["wall"]
+			elif y == 11:
+				tile = T["cement"]  # 村里的水泥路
+			elif y == 12 and x >= 4 and x <= 15:
+				tile = T["water"]   # 小河
+			elif (x == 5 or x == 14) and y >= 4 and y <= 10:
+				tile = T["tree"]    # 院外两排树
+			elif cell == Vector2i(2, 8):
+				tile = T["well"]    # 院角的压水井
+			elif x == 8 and y == 6:
+				tile = T["fence"]   # 院门
+			elif y == 6 and x >= 7 and x <= 12:
+				tile = T["dirt"]    # 院子到路的土路
+			_ground.set_cell(cell, 0, Vector2i(tile, 0))
+	_update_map()
+
+
+## 重画全部农田格。
+func _update_map() -> void:
+	var plots: Array = world["plots"]
+	for plot_index: int in plots.size():
+		_paint_plot(plot_index)
+
+
+func _paint_plot(index: int) -> void:
+	var plots: Array = world["plots"]
+	var plot: FarmPlot = plots[index]
+	var cell := FARM_ORIGIN + Vector2i(index % FARM_COLUMNS, index / FARM_COLUMNS)
+	var tile: int
+	match plot.state:
+		FarmPlot.State.UNTILLED:
+			tile = T["weedy"]
+		FarmPlot.State.TILLED:
+			tile = T["soil_dry"]
+		FarmPlot.State.GROWING:
+			tile = T["crop0"] if plot.watered_days == 0 else T["crop1"]
+		FarmPlot.State.READY:
+			tile = T["crop2"]
+	_ground.set_cell(cell, 0, Vector2i(tile, 0))
+
+
+# ---------- 界面 ----------
 
 func _update_hud() -> void:
-	_hud.text = "第%d年 %s %d日  %s" % [calendar.year, calendar.season_name(), calendar.day, calendar.clock_text()]
+	var calendar: GameCalendar = world["calendar"]
+	var bank: PiggyBank = world["bank"]
+	var bag: Backpack = world["backpack"]
+	_top_bar.text = "第%d年 %s %d日  %s   存钱罐：%d 角" % [
+		calendar.year, calendar.season_name(), calendar.day, calendar.clock_text(), bank.balance]
+	_bottom_bar.text = "工具：%s（1-4 换）   E 干活   T 睡觉存档   种子×%d 萝卜×%d" % [
+		TOOL_NAMES[tool], bag.count_of(&"seed_radish"), bag.count_of(&"radish")]
+
+
+func _show_hint(text: String) -> void:
+	_hint.text = text
+	var timer := get_tree().create_timer(3.0)
+	var _connected: Error = timer.timeout.connect(func() -> void:
+		if _hint.text == text:
+			_hint.text = "")

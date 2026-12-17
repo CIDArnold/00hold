@@ -50,6 +50,12 @@ func advance_day() -> void:
 	day_started.emit(day, season_name())
 
 
+## 睡觉：直接跳到第二天的清晨 6 点。这是"睡觉"这个动作唯一的时间入口。
+func sleep_to_next_day() -> void:
+	hour = DAY_START_HOUR
+	advance_day()
+
+
 func season_name() -> String:
 	return SEASONS[season_index]
 
