@@ -42,6 +42,13 @@ var _facing := Vector2.DOWN
 func _ready() -> void:
 	world = GameSave.new_empty_world(FARM_COLUMNS * FARM_ROWS)
 	var crops: CropDatabase = world["crops"]
+	if crops == null or not crops.load_from_file():
+		# 配置表坏了：锁死一切输入，只显示错误。宁可不能玩，不能闪退。
+		push_error("作物配置表加载失败：%s" % (crops.last_error if crops else "crops 对象缺失"))
+		_top_bar.text = "配置表加载失败，请反馈给开发者"
+		set_process(false)
+		set_physics_process(false)
+		return
 	world["market"] = Market.new(crops)
 	var loaded: bool = GameSave.load_game(world, SAVE_PATH)
 	if not loaded:
@@ -129,14 +136,22 @@ func _interact() -> void:
 		Tool.SEED:
 			if plot.plant(&"radish", calendar.season_name(), bag):
 				_show_hint("种下了萝卜（还剩 %d 颗）。按 3 换水壶浇水" % bag.count_of(&"seed_radish"))
-			elif plot.state != FarmPlot.State.TILLED:
+				return
+			if plot.state != FarmPlot.State.TILLED:
 				_show_hint("要先锄地：按 1 换锄头，对这块地按 E")
-			elif not _crops_db().get_crop(&"radish").grows_in(calendar.season_name()):
+				return
+			var crops: CropDatabase = _crops_db()
+			var radish: CropDatabase.Crop = crops.get_crop(&"radish") if crops else null
+			if radish == null:
+				_show_hint("配置表异常：找不到萝卜（请把这条反馈发给开发者）")
+				return
+			if not radish.grows_in(calendar.season_name()):
 				_show_hint("现在不是种萝卜的季节（%s）" % calendar.season_name())
-			elif bag.count_of(&"seed_radish") <= 0:
+				return
+			if bag.count_of(&"seed_radish") <= 0:
 				_show_hint("种子用完了")
-			else:
-				_show_hint("种不下去")
+				return
+			_show_hint("种不下去")
 		Tool.CAN:
 			if plot.water():
 				_show_hint("浇了水。浇水后的地每天长一点，按 T 睡觉推进")
@@ -252,6 +267,8 @@ func _paint_plot(index: int) -> void:
 # ---------- 界面 ----------
 
 func _crops_db() -> CropDatabase:
+	if not world.has("crops"):
+		return null
 	var value: Variant = world["crops"]
 	return value
 
