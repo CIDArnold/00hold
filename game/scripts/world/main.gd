@@ -41,6 +41,8 @@ var _facing := Vector2.DOWN
 
 func _ready() -> void:
 	world = GameSave.new_empty_world(FARM_COLUMNS * FARM_ROWS)
+	var crops: CropDatabase = world["crops"]
+	world["market"] = Market.new(crops)
 	var loaded: bool = GameSave.load_game(world, SAVE_PATH)
 	if not loaded:
 		var bag: Backpack = world["backpack"]
@@ -69,6 +71,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_3: tool = Tool.CAN
 		KEY_4: tool = Tool.HAND
 		KEY_E: _interact()
+		KEY_R: _sell_at_well()
 		KEY_T: _sleep()
 		_:
 			return
@@ -140,6 +143,26 @@ func _interact() -> void:
 			else:
 				_show_hint("还没熟")
 	_paint_plot(index)
+	_update_hud()
+
+
+## 在压水井旁按 R：把背篓里的收成按市价卖掉（第 1 期用压水井当"集市"的临时入口）。
+func _sell_at_well() -> void:
+	var player_cell := _ground.local_to_map(_ground.to_local(_player.global_position))
+	# 压水井在 (2,8)，站在它旁边（含脚下）才卖
+	var well := Vector2i(2, 8)
+	if (player_cell - well).length() > 1.5:
+		_show_hint("要站在压水井旁才能把收成卖出去（赶集后头再来）")
+		return
+	var market: Market = world["market"]
+	var bag: Backpack = world["backpack"]
+	var bank: PiggyBank = world["bank"]
+	var sold: int = market.sell_all(&"radish", bag, bank)
+	if sold > 0:
+		var saved: bool = GameSave.save_game(world, SAVE_PATH)
+		_show_hint("卖了 %d 个萝卜，进账 %d 角（%s）" % [sold, sold * market.price_of(&"radish"), "已存档" if saved else "存档失败"])
+	else:
+		_show_hint("背篓里没有能卖的收成")
 	_update_hud()
 
 
@@ -226,7 +249,7 @@ func _update_hud() -> void:
 	var bag: Backpack = world["backpack"]
 	_top_bar.text = "第%d年 %s %d日  %s   存钱罐：%d 角" % [
 		calendar.year, calendar.season_name(), calendar.day, calendar.clock_text(), bank.balance]
-	_bottom_bar.text = "工具：%s（1-4 换）   E 干活   T 睡觉存档   种子×%d 萝卜×%d" % [
+	_bottom_bar.text = "工具：%s（1-4 换）   E 干活   R 井旁卖货   T 睡觉存档   种子×%d 萝卜×%d" % [
 		TOOL_NAMES[tool], bag.count_of(&"seed_radish"), bag.count_of(&"radish")]
 
 

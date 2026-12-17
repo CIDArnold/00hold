@@ -46,7 +46,7 @@ vframes = 4
 [node name="Shape" type="CollisionShape2D" parent="Player"]
 
 [node name="Camera" type="Camera2D" parent="Player"]
-zoom = Vector2(4, 4)
+zoom = Vector2(1, 1)
 position_smoothing_enabled = true
 
 [node name="HUD" type="CanvasLayer" parent="."]
