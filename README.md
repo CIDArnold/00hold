@@ -11,7 +11,7 @@
 
 完整设计见 [docs/design/00_core_design.md](docs/design/00_core_design.md)。
 
-![游戏画面](docs/screenshots/gameplay_v0.1_x4.png)
+![游戏画面](docs/screenshots/v2/gameplay_v0.3_x4.png)
 
 ## 当前状态
 

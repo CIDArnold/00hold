@@ -11,8 +11,8 @@ const DESKS: Array[Vector2i] = [Vector2i(7, 6), Vector2i(9, 6), Vector2i(11, 6),
 
 ## 图集列号（与 tiles_index.txt 一致）
 const T := {"grass": 0, "dirt": 1, "cement": 2, "weedy": 3, "soil_dry": 4, "soil_wet": 5,
-			"wood": 6, "wall": 7, "roof": 8, "water": 9, "tree": 10, "fence": 11,
-			"well": 12, "crop0": 13, "crop1": 14, "crop2": 15}
+			"wood": 6, "wall": 7, "roof": 8, "water0": 9, "water1": 10, "tree": 11,
+			"fence": 12, "well": 13, "crop0": 14, "crop1": 15, "crop2": 16}
 
 var world: Dictionary = {}
 var day: KindergartenDay
@@ -31,8 +31,8 @@ var _leaving := false
 
 func _ready() -> void:
 	world = GameSave.new_empty_world(8)
-	var crops: CropDatabase = world["crops"]
-	world["calendar"] = GameCalendar.new()
+	# 先读档再建幼儿园：否则放学回家存档时会把农田和存钱罐一起清空
+	var _loaded: bool = GameSave.load_game(world, "user://save_1.json")
 	var calendar: GameCalendar = world["calendar"]
 	world["kindergarten"] = KindergartenDay.new(calendar)
 	day = world["kindergarten"]

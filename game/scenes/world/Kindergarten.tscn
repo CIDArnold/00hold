@@ -23,6 +23,7 @@ texture_region_size = Vector2i(16, 16)
 13:0/0 = 0
 14:0/0 = 0
 15:0/0 = 0
+16:0/0 = 0
 
 [sub_resource type="TileSet" id="tileset"]
 tile_size = Vector2i(16, 16)
@@ -38,7 +39,7 @@ tile_set = SubResource("tileset")
 position = Vector2(160, 120)
 
 [node name="Sprite" type="Sprite2D" parent="Player"]
-position = Vector2(0, -6)
+position = Vector2(0, -8)
 texture = ExtResource("3_player")
 hframes = 3
 vframes = 4

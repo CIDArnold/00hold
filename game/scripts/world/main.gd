@@ -13,6 +13,9 @@ const FARM_COLUMNS := 4
 const FARM_ROWS := 2
 const WORLD_SIZE := Vector2i(20, 15)     # 地图尺寸（格子）
 const HOUSE_RECT := Rect2i(2, 2, 5, 4)   # 房子占用的格子
+const GATE_KINDERGARTEN := Vector2i(8, 6)  # 院门栅栏（按 K 上幼儿园）
+const GATE_FAIR := Vector2i(17, 11)        # 村口栅栏（集日按 M 赶集）
+const NEAR_GATE := 3.0                     # 离入口这么近时显示引导提示
 const MOVE_SPEED := 90.0
 const HOURS_PER_SECOND := 0.15           # 游戏内每小时 = 现实约 6.7 秒
 const SAVE_PATH := "user://save_1.json"
@@ -22,14 +25,18 @@ const TOOL_NAMES := {Tool.HOE: "锄头", Tool.SEED: "萝卜种子", Tool.CAN: "�
 
 ## 图集列号（与 assets/art/tiles_index.txt 一致）
 const T := {"grass": 0, "dirt": 1, "cement": 2, "weedy": 3, "soil_dry": 4, "soil_wet": 5,
-			"wood": 6, "wall": 7, "roof": 8, "water": 9, "tree": 10, "fence": 11,
-			"well": 12, "crop0": 13, "crop1": 14, "crop2": 15}
+			"wood": 6, "wall": 7, "roof": 8, "water0": 9, "water1": 10, "tree": 11,
+			"fence": 12, "well": 13, "crop0": 14, "crop1": 15, "crop2": 16}
+const WATER_ANIM_SECONDS := 0.6           # 水面两帧波纹的切换间隔
 
 var world: Dictionary = {}
 var tool: int = Tool.HAND
 
 var _hours_per_second: float = HOURS_PER_SECOND
 var _facing := Vector2.DOWN
+var _water_phase: int = 0
+var _water_clock: float = 0.0
+var _water_cells: Array[Vector2i] = []
 
 @onready var _ground: TileMapLayer = $Ground
 @onready var _player: CharacterBody2D = $Player
@@ -37,6 +44,7 @@ var _facing := Vector2.DOWN
 @onready var _top_bar: Label = $HUD/TopBar
 @onready var _bottom_bar: Label = $HUD/BottomBar
 @onready var _hint: Label = $HUD/Hint
+@onready var _guide: Label = $HUD/Guide
 
 
 func _ready() -> void:
@@ -65,7 +73,13 @@ func _process(delta: float) -> void:
 	var days: int = calendar.pass_hours(delta * _hours_per_second)
 	for _day in days:
 		_advance_all_plots()
+	_water_clock += delta
+	if _water_clock >= WATER_ANIM_SECONDS:
+		_water_clock -= WATER_ANIM_SECONDS
+		_water_phase = 1 - _water_phase
+		_paint_water()
 	_update_hud()
+	_update_guide()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -78,8 +92,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_3: tool = Tool.CAN
 		KEY_4: tool = Tool.HAND
 		KEY_E: _interact()
-		KEY_R: _sell_at_well()
+		KEY_R: _fair_hint()
 		KEY_K: _go_kindergarten()
+		KEY_M: _go_fair()
 		KEY_T: _sleep()
 		_:
 			return
@@ -160,7 +175,7 @@ func _interact() -> void:
 		Tool.HAND:
 			var harvested: int = plot.harvest(bag)
 			if harvested > 0:
-				_show_hint("收了 %d 个萝卜！到压水井旁按 R 卖掉" % harvested)
+				_show_hint("收了 %d 个萝卜！集日到村口东头按 M 去集市卖掉（R 看哪天逢集）" % harvested)
 			elif plot.state == FarmPlot.State.READY:
 				_show_hint("背包放不下了")
 			else:
@@ -169,24 +184,24 @@ func _interact() -> void:
 	_update_hud()
 
 
-## 在压水井旁按 R：把背篓里的收成按市价卖掉（第 1 期用压水井当"集市"的临时入口）。
-func _sell_at_well() -> void:
-	var player_cell := _ground.local_to_map(_ground.to_local(_player.global_position))
-	# 压水井在 (2,8)，站在它旁边（含脚下）才卖
-	var well := Vector2i(2, 8)
-	if (player_cell - well).length() > 1.5:
-		_show_hint("要站在压水井旁才能把收成卖出去（赶集后头再来）")
-		return
-	var market: Market = world["market"]
-	var bag: Backpack = world["backpack"]
-	var bank: PiggyBank = world["bank"]
-	var sold: int = market.sell_all(&"radish", bag, bank)
-	if sold > 0:
-		var saved: bool = GameSave.save_game(world, SAVE_PATH)
-		_show_hint("卖了 %d 个萝卜，进账 %d 角（%s）" % [sold, sold * market.price_of(&"radish"), "已存档" if saved else "存档失败"])
-	else:
-		_show_hint("背篓里没有能卖的收成")
+## 按 R：告诉玩家今天能不能赶集、怎么去（卖货已挪到村口集市，见 core/fair.gd）。
+func _fair_hint() -> void:
+	var calendar: GameCalendar = world["calendar"]
+	_show_hint(Fair.hint_text(calendar))
 	_update_hud()
+
+
+## 走到村口栅栏旁按 M：集日才开门，去集市卖货。
+func _go_fair() -> void:
+	var player_cell := _ground.local_to_map(_ground.to_local(_player.global_position))
+	if (player_cell - GATE_FAIR).length() > 2.0:
+		_show_hint("要走到水泥路东头（村口栅栏）才能去赶集")
+		return
+	var calendar: GameCalendar = world["calendar"]
+	if not Fair.is_fair_day(calendar):
+		_show_hint(Fair.hint_text(calendar))
+		return
+	var _switched: Error = get_tree().change_scene_to_file("res://scenes/world/MarketFair.tscn")
 
 
 func _sleep() -> void:
@@ -218,6 +233,7 @@ func _advance_plot(index: int) -> void:
 # ---------- 地图 ----------
 
 func _build_map() -> void:
+	_water_cells.clear()
 	for y in WORLD_SIZE.y:
 		for x in WORLD_SIZE.x:
 			var cell := Vector2i(x, y)
@@ -227,12 +243,15 @@ func _build_map() -> void:
 			elif y == 11:
 				tile = T["cement"]  # 村里的水泥路
 			elif y == 12 and x >= 4 and x <= 15:
-				tile = T["water"]   # 小河
+				tile = T["water0"]  # 小河（两帧波纹由 _paint_water 切换）
+				_water_cells.append(cell)
 			elif (x == 5 or x == 14) and y >= 4 and y <= 10:
 				tile = T["tree"]    # 院外两排树
 			elif cell == Vector2i(2, 8):
 				tile = T["well"]    # 院角的压水井
-			elif x == 8 and y == 6:
+			elif cell == GATE_FAIR:
+				tile = T["fence"]   # 村口栅栏（赶集入口）
+			elif cell == GATE_KINDERGARTEN:
 				tile = T["fence"]   # 院门
 			elif y == 6 and x >= 7 and x <= 12:
 				tile = T["dirt"]    # 院子到路的土路
@@ -264,6 +283,13 @@ func _paint_plot(index: int) -> void:
 	_ground.set_cell(cell, 0, Vector2i(tile, 0))
 
 
+## 重画河面（两帧波纹交替）。
+func _paint_water() -> void:
+	var tile: int = T["water0"] if _water_phase == 0 else T["water1"]
+	for cell: Vector2i in _water_cells:
+		_ground.set_cell(cell, 0, Vector2i(tile, 0))
+
+
 # ---------- 界面 ----------
 
 func _crops_db() -> CropDatabase:
@@ -276,8 +302,7 @@ func _crops_db() -> CropDatabase:
 ## 走到院门口按 K：去幼儿园（第 1 期从主场景直接进入摘要日演示）。
 func _go_kindergarten() -> void:
 	var player_cell := _ground.local_to_map(_ground.to_local(_player.global_position))
-	var gate := Vector2i(8, 6)  # 院门的栅栏格
-	if (player_cell - gate).length() > 2.0:
+	if (player_cell - GATE_KINDERGARTEN).length() > 2.0:
 		_show_hint("要走到院门口（木栅栏）才能去幼儿园")
 		return
 	var _switched: Error = get_tree().change_scene_to_file("res://scenes/world/Kindergarten.tscn")
@@ -289,8 +314,22 @@ func _update_hud() -> void:
 	var bag: Backpack = world["backpack"]
 	_top_bar.text = "第%d年 %s %d日  %s   存钱罐：%d 角" % [
 		calendar.year, calendar.season_name(), calendar.day, calendar.clock_text(), bank.balance]
-	_bottom_bar.text = "工具：%s（1-4 换）   E 干活   R 井旁卖货   K 门口上幼儿园   T 睡觉存档   种子×%d 萝卜×%d" % [
+	_bottom_bar.text = "工具：%s（1-4 换） E 干活 K 门口上幼儿园 M 村口赶集 R 看集日 T 睡觉存档  种子×%d 萝卜×%d" % [
 		TOOL_NAMES[tool], bag.count_of(&"seed_radish"), bag.count_of(&"radish")]
+
+
+## 走近入口时在屏幕上方亮一句引导（不用记快捷键）。
+func _update_guide() -> void:
+	var player_cell := _ground.local_to_map(_ground.to_local(_player.global_position))
+	var calendar: GameCalendar = world["calendar"]
+	if (player_cell - GATE_KINDERGARTEN).length() <= NEAR_GATE:
+		_guide.text = "院门口：按 K 上幼儿园（找小伙伴们）"
+	elif (player_cell - GATE_FAIR).length() <= NEAR_GATE:
+		_guide.text = "村口：" + Fair.hint_text(calendar) + "（按 M）"
+	elif player_cell == Vector2i(2, 8) or (player_cell - Vector2i(2, 8)).length() <= 1.5:
+		_guide.text = "压水井：按 3 拿水壶，E 浇水"
+	else:
+		_guide.text = ""
 
 
 func _show_hint(text: String) -> void:
