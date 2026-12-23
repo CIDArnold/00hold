@@ -1,26 +1,4 @@
-# Godot 4+ 必须提交的文件（.godot/ 是导入缓存，体积大且可重建，不提交）
-.godot/
-
-# 导出凭据与构建产物
-export_presets.cfg
-export_credentials.cfg
-*.tmp
-build/
-dist/
-*.exe
-
-# 测试结果（每次运行自动生成）
-test-results/
-game/test-results/
-
-# 系统与编辑器杂项
-.DS_Store
 Thumbs.db
-desktop.ini
-.nomedia
-.idea/
-.vs/
-*.swp
-
-# 本地私密配置（含 API key）
-.claude/settings.local.json
+.DS_Store
+node_modules/
+*.log

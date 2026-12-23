@@ -1,84 +1,25 @@
-name: tests
-
+name: Game tests
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
-
 permissions:
   contents: read
-
 jobs:
-  unit-tests:
-    name: 单元测试（Godot ${{ matrix.godot-version }}）
+  check:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        godot-version: ["4.7.2-stable"]
     steps:
-      - name: 检出代码
-        uses: actions/checkout@v4
-
-      - name: 缓存 Godot 下载
-        uses: actions/cache@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          path: ~/.cache/godot
-          key: godot-${{ matrix.godot-version }}-linux-headless
-
-      - name: 下载 Godot（无界面版）
+          node-version: 22
+      - name: Test gameplay and check the offline build
+        working-directory: 源码
         run: |
-          mkdir -p ~/.cache/godot
-          cd ~/.cache/godot
-          if [ ! -f godot ]; then
-            curl -sSL -o godot.zip \
-              "https://github.com/godotengine/godot/releases/download/${{ matrix.godot-version }}/Godot_v${{ matrix.godot-version }}_linux.x86_64.zip"
-            unzip -o -q godot.zip
-            mv Godot_v${{ matrix.godot-version }}_linux.x86_64 godot
-            chmod +x godot
-          fi
-
-      - name: 导入工程
-        run: ~/.cache/godot/godot --headless --path game --import
-
-      # 单元测试只覆盖 rules 层；界面/世界层的脚本若有语法或类型错误，单元测试发现不了。
-      # 这一步把工程里每一个自己写的脚本都加载一遍，任何一条加载失败都会让 CI 失败。
-      - name: 检查所有脚本都能加载
-        run: |
-          mapfile -t scripts < <(find game/scripts game/tests -name '*.gd' | sort)
-          echo "共检查 ${#scripts[@]} 个脚本"
-          failed=0
-          for script in "${scripts[@]}"; do
-            res="${script#game/}"
-            if ! ~/.cache/godot/godot --headless --path game --check-only -s "res://$res" > check.log 2>&1; then
-              echo "加载失败: $script"; cat check.log; failed=1
-            fi
-            if grep -q -E "SCRIPT ERROR|Parse Error" check.log; then
-              echo "脚本错误: $script"; grep -E "SCRIPT ERROR|Parse Error" check.log; failed=1
-            fi
-          done
-          rm -f check.log
-          exit $failed
-
-      - name: 运行测试
-        run: |
-          mkdir -p game/test-results
-          ~/.cache/godot/godot --headless --path game -s res://addons/gut/gut_cmdln.gd | tee test-output.log
-
-      # 脚本有解析错误时 Godot 的退出码仍可能是 0，所以必须以输出文字为准。
-      - name: 确认测试真的全部通过
-        run: |
-          if grep -q -E "SCRIPT ERROR|Failed to load script" test-output.log; then
-            echo "存在脚本错误"; exit 1
-          fi
-          grep -q "All tests passed!" test-output.log
-          grep -E "^Tests |Passing Tests|Failing Tests|Asserts" test-output.log
-
-      - name: 上传测试报告
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: junit-${{ matrix.godot-version }}
-          path: game/test-results/junit.xml
-          if-no-files-found: warn
+          node movement.test.cjs
+          node roads.test.cjs
+          node trade.test.cjs
+          node residents.test.cjs
+          node build.cjs
+          git diff --exit-code -- ..

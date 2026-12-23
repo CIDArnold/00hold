@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1, maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>槐湾村 · 槐湾村的一天 v0.5</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}body{margin:0;background:#171b17;display:grid;place-items:center;height:100vh;height:100dvh;overflow:hidden;font-family:"Microsoft YaHei",sans-serif;color:#fff6dc;user-select:none}
+main{position:relative;width:min(100vw,177.683vh);width:min(100vw,177.683dvh);aspect-ratio:1672/941;container-type:inline-size;overflow:hidden;touch-action:none;isolation:isolate}
+canvas{width:100%;height:100%;display:block}
+#panel{position:absolute;top:2.1cqw;right:2.15cqw;display:flex;gap:.6cqw}
+button{font:inherit;border:0;color:inherit;cursor:pointer;touch-action:manipulation}
+#panel button{width:3.35cqw;height:3.35cqw;padding:.75cqw;border-radius:50%;border:1px solid #ffe4a780;background:#24281de0;box-shadow:0 .18cqw .3cqw #23120636;display:grid;place-items:center}
+#panel button:hover,#panel button:focus-visible{background:#694726;transform:translateY(-1px)}svg{width:100%;height:100%;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+[hidden],#panel[hidden]{display:none}
+#info{position:absolute;inset:0;z-index:2;display:grid;place-items:center;background:#1d1d17a8;backdrop-filter:blur(3px)}
+#info[hidden]{display:none}
+article{width:44cqw;background:#fff3d4;color:#382e21;padding:2.6cqw 3.2cqw;border:.27cqw solid #68452c;outline:.13cqw solid #fbe5ab;box-shadow:0 .8cqw 4cqw #170e0b70;font-size:1.3cqw;line-height:1.7}
+h1{margin:0;font:700 2.2cqw/1.4 SimSun,serif;color:#2f4c35}
+p{margin:1cqw 0}article div{display:flex;justify-content:space-between;align-items:center;margin-top:1.5cqw}
+article button{background:#335941;border-radius:.36cqw;padding:.58cqw 1.3cqw;color:#fff6dc}article button:disabled{opacity:.45}#demo{background:#90502e}article button:first-child{background:transparent;color:#89472b;padding-left:0}
+#turn{display:none} @media(orientation:portrait){#turn{display:block;position:absolute;top:12%;font-size:14px;color:#ece3c3}}
+@media(max-width:900px){#panel button{width:4.5cqw;height:4.5cqw;padding:1cqw}article{width:60cqw;font-size:1.85cqw}h1{font-size:2.8cqw}}
+</style>
+<div id="turn">横过手机，院子会看得更清楚</div>
+<main id="game">
+<canvas id="world" width="1672" height="941" aria-label="浩林家的院子。点击地面移动，点击井台打水，点击菜苗浇水。按问号查看玩法。"></canvas>
+<div id="panel">
+<button id="sound" title="声音开关 M" aria-label="声音开关"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3z"/><path id="waves" d="M16 8q4 4 0 8 M19 5q7 7 0 14"/></svg></button>
+<button id="help" title="玩法与重新开始  ?" aria-label="玩法说明"><svg viewBox="0 0 24 24"><path d="M6.5 8a5.5 5 0 1 1 9 4.3c-2 1.4-3.5 1.7-3.5 4M12 20v.4"/></svg></button>
+<button id="full" title="全屏 F" aria-label="全屏"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></button>
+</div>
+<div id="info" hidden><article><h1>浩林家的院子</h1>
+<p>到井边打水，每天浇五块苗。浇完能去找栓柱弹球，或按 T 回屋睡觉。第五天拔萝卜装车，去桥头找爷爷的老朋友吴伯。卖完回屋找奶奶打开铁盒，完成新手教程。</p>
+<p><b>点按</b>　点地面走路，点物件自动走近并互动。<br><b>键盘</b>　方向键或 WASD 移动，E 或空格互动。<br><b>院子里</b>　按住 S 走出大门，村里按 V 查看全图。<br><b>快捷键</b>　H 隐藏界面，M 声音，F 全屏。</p>
+<p><b>教程后按 T 回屋睡觉，按 2 睡到下次大集，E 确认。</b> 醒来再按 E 就能出发。B 查看账本。G 试卖第一筐，J 直接去麦场村大集。按 G 返回，不覆盖存档。</p>
+<div><button id="again">从头玩</button><button id="demo">试卖菜 G</button><button id="big">看大集 J</button><button id="back">继续玩　›</button></div></article></div>
+</main>
+<script src="audio.js"></script>
+<script src="roads.js"></script>
+<script src="trade.js"></script>
+<script src="journey.js"></script>
+<script src="outside.js"></script>
+<script src="garden.js"></script>
+<script src="market.js"></script>
+<script src="book.js"></script>
+<script src="gait.js"></script>
+<script src="residents.js"></script>
+<script src="game.js"></script>
+</html>
