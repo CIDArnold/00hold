@@ -19,20 +19,18 @@ for(let i=0;i<8;i++){
  obj.push(o);plots.push(o)
 }
 const [pump,gate,door,cart,bowl,tree,wood]=obj;
-let hero,watered,filled,keys=new Set(),path,aim,action,hover,dialog,toast,quiet=false,done,marble,walktime,stepTime,particles,light,time=0,paused=false,lastMove,interacted;
+let hero,watered,filled,keys=new Set(),path,aim,action,hover,dialog,toast,quiet=false,done,marble,walktime,particles,light,time=0,paused=false,lastMove,interacted;
 function reset(){
  gardenReset();
  hero={x:701,y:566,dir:0,moving:false};watered=new Set();filled=false;
- path=[];aim=action=hover=dialog=toast=marble=null;walktime=stepTime=0;done=false;quiet=false;keys.clear();particles=[];light=0;lastMove=time;interacted=false;$('panel').hidden=false
+ path=[];aim=action=hover=dialog=toast=marble=null;walktime=0;done=false;quiet=false;keys.clear();particles=[];light=0;lastMove=time;interacted=false;$('panel').hidden=false
 }
 reset();
-function say(name,lines,after){if(quiet)toggleQuiet();dialog={name,lines,after};keys.clear();toast=null;audio.cue('wood')}
-function nextLine(){if(!dialog)return;if(dialog.lines.length>1){dialog.lines.shift();audio.cue('plink')}else{let then=dialog.after;dialog=null;if(then)then()}}
 function notify(text,duration=2.35){toast={text,until:time+duration}}
 function actionable(o){if(trip.ended&&o?.id==='plot')return o.plant||biz.land>0;return o&&!(o.id==='plot'&&(!o.plant||picked.has(o.index)||watered.has(o.index)))}
 function pointerObj(x,y){
  if(x>656&&x<836&&y>=748)return exitGate;
- return obj.find(o=>x>=o.l&&x<=o.r&&y>=o.t&&y<=o.b)
+ return familyAt(x,y)||obj.find(o=>x>=o.l&&x<=o.r&&y>=o.t&&y<=o.b)
 }
 // Collision follows the pump's stone base, not the tall handle or the click target.
 const baseRect={left:807,right:990,top:594,bottom:667};
@@ -94,6 +92,7 @@ function nearby(){
  if(path.length||action||dialog||marble)return null;
  if(hero.y>=846)return exitGate;
  if(loaded&&!trip.ended)return trip.sold?door:gate;
+ const relative=familyNear();if(relative)return relative;
  let best=null,min=Infinity;
  for(const o of obj){
   if(!actionable(o))continue;
@@ -130,40 +129,53 @@ function interact(){
 }
 function arrive(o){
  hero.dir=o.ax<hero.x?3:1;toast=null;
+ if(o.family!==undefined){meetFamily(o.family);return}
+ if(dailyVisit(o))return;
  if(o===exitGate||o===gate&&loaded){enterTown();return}
  if(trip.ended){
   if(o===door){openBook('sleep');return}
   if(o===cart){openBook();return}
   if(o.id==='plot'){
-   if(!o.plant&&!biz.land){notify('打开账本，可以多种几垄菜。');return}
-   if(biz.bonus){notify('间过苗啦，下茬多收两根。');return}
-   biz.bonus=2;saveGarden();audio.cue('plink');notify('帮爷爷间了苗，下茬多收两根。');return
+   if(!o.plant&&!biz.land){notify('按 B 扩种。');return}
+   if(biz.bonus){notify('已间苗，下茬多收两根。');return}
+   const first=!biz.greens;
+   const ask=!first&&biz.handPicked&&!biz.thinTalk;
+   if(first)biz.greens=1;
+   if(ask)biz.thinTalk=true;
+   biz.bonus=2;saveGarden();audio.cue('plink');
+   const result=()=>notify('苗间好了，下茬多收两根。');
+   if(first||ask)talk(first?'field.ask':'field.return',result);else result();
+   return
   }
-  if(o===pump){notify('爷爷浇过水了，你可以去菜地帮忙间苗。');return}
+  if(o===pump){notify('地浇过了，去间苗吧。');return}
  }
  if(o===pump){
-  if(mature()){notify('萝卜熟了，今儿不用浇水。');return}
-  if(filled){notify(watered.size===5?'壶底只剩两滴水了。去找栓柱吧。':'壶里还够浇 '+(5-watered.size)+' 块地。');return}
+  if(mature()){notify('萝卜熟了，可以拔了。');return}
+  if(filled){notify(watered.size===5?'浇完了。按 T 回屋。':'壶里还够浇 '+(5-watered.size)+' 块地。');return}
   act('pump',o,1.72);audio.cue('pump')
  }else if(o.id==='plot'){
-  if(!o.plant){notify('这块还没种，水留给萝卜苗。');return}
+  if(!o.plant){notify('这块地还空着。');return}
   if(mature()){harvest(o);return}
-  if(watered.has(o.index)){notify('土还湿着呢，明天再浇。');return}
-  if(!filled){notify('壶里没水啦，先去井边打水。');return}
+  if(watered.has(o.index)){notify('土还湿着，明天再浇。');return}
+  if(!filled){notify('先去井边打水。');return}
   act('pour',o,1.26);audio.cue('pour')
  }else if(o===gate){
   hero.dir=3;
-  if(mature())say('栓柱',[loaded?'行，明儿我拉车，你负责吆喝！':'这萝卜长得真大！我在门口等你装车。']);
-  else if(watered.size<5)say('栓柱',['浩林！带上你的玻璃球，我在这儿等你。','你先忙。还剩 '+(5-watered.size)+' 块苗，我替你数着呢。']);
-  else say('栓柱',[done?'再比一回？这回可不让你了。':'可算浇完啦！我刚在地上掏了个窝。','比比谁用的下数少。把蓝玻璃球弹进土窝就算赢！'],startMarble)
+  if(!mature()&&villageMinute>=1110){
+   if(watered.size===5)talk('gate.twilight',startMarble);else talk('gate.bed');
+   return
+  }
+  if(mature())talk(picked.size===5?'gate.pick':'gate.early');
+  else if(watered.size<5)talk(watered.size===4?'gate.last':'gate.wait');
+  else talk(done?'gate.again':'gate.play',startMarble)
  }else{
   hero.dir=o===cart||o===tree?3:2;
   if(o===door)tripHome();
-  if(o===bowl)say('浩林',['这盆沿儿磕掉的那块瓷，是我小时候……','咦？我现在不就是小时候吗？']);
-  if(o===wood)say('浩林',['爷爷劈的柴，码得比我还高。下头那个空，是给小猫留的。']);
+  if(o===bowl)talk('yard.bowl');
+  if(o===wood)talk('yard.wood');
   if(o===cart&&picked.size===5){packBasket();return}
-  if(o===cart)say('浩林',['去年秋天，我扶着轮子，栓柱拿铁丝绕了三圈。','等萝卜长大了，就拿它推到集上去。']);
-  if(o===tree){for(let i=0;i<28;i++)petal(165+R()*250,180+R()*120);say('浩林',['一股甜味儿。奶奶说，明儿拿槐花给我蒸窝头。'])}
+  if(o===cart)talk('yard.cart');
+  if(o===tree){for(let i=0;i<28;i++)petal(165+R()*250,180+R()*120);talk(calendar()>3?'yard.late':'yard.tree')}
  }
 }
 function act(type,o,dur){action={type,o,dur,t:0,applied:false}}
@@ -172,18 +184,18 @@ function updateAction(dt){
  if(a.type==='pull')harvestStep(a);
  else if(a.type==='pump'){
   if(a.t>.74&&a.t<1.54)spray(888,579,2);
-  if(a.t>=a.dur){filled=true;saveGarden();notify('打满一壶水，正好够浇五块苗。');audio.cue('plink')}
+  if(a.t>=a.dur){filled=true;saveGarden();notify('水满了，去浇地。');audio.cue('plink')}
  }else{
   if(a.t>.52&&!a.applied){a.applied=true;watered.add(a.o.index);saveGarden()}
   if(a.t>.5&&a.t<1.07)spray(a.o.ax,a.o.ay+22,1);
   if(a.t>=a.dur){
    audio.cue(watered.size===5?'win':'plink');
-   if(watered.size===5)notify(day===1&&!done?'去找栓柱玩，或按 T 回屋睡觉。':'浇完了。按 T 回屋，明早再来。',3)
+   if(watered.size===5)notify(day===1&&!done?'找栓柱玩，或按 T 回屋。':'浇好了，按 T 回屋。',3)
   }
  }
  if(a.t>=a.dur){action=null;lastMove=time}
 }
-function dir(dx,dy){return Math.abs(dx)>Math.abs(dy)?(dx>0?1:3):(dy<0?2:0)}
+function dir(dx,dy){return Math.abs(dx)>.85*Math.abs(dy)?(dx>0?1:3):(dy<0?2:0)}
 // Slide along corners while the key is held. No queued steps after release.
 function keyboardMove(h,dx,dy,speed){
  const steps=Math.ceil(speed/3),step=speed/steps;
@@ -209,7 +221,7 @@ function keyboardMove(h,dx,dy,speed){
 function updateHero(dt){
  const held=(a,b)=>Number(keys.has(a)||keys.has(b));
  let dx=held('d','arrowright')-held('a','arrowleft'),dy=held('s','arrowdown')-held('w','arrowup');
- const h=hero,x=h.x,y=h.y;let speed=dt*(keys.has('shift')?465:323);
+ const h=hero,x=h.x,y=h.y,mode=moveMode();let speed=dt*moveSpeed('yard',mode);
  h.moving=false;
  if(action){updateAction(dt);return}
  if(dx||dy){
@@ -227,8 +239,7 @@ function updateHero(dt){
  }
  const span=dist(h.x-x,h.y-y);
  if(span>.02){
-  lastMove=time;walktime+=span;stepTime-=span;h.moving=true;
-  if(stepTime<=0){stepTime=67;audio.cue('step')}
+  h.moving=true;advanceSteps(h,span,mode,'yard')
  }
 }
 function rect(x,y,w,h,col){c.fillStyle=col;c.fillRect(Math.round(x),Math.round(y),w,h)}
@@ -292,15 +303,14 @@ function stream(x,y,endX,endY,start,duration){
 }
 const bx=[157,470,784,1096],by=[286,596,912,1225];
 function actor(){
- let h=hero,depth=.942+.00044*(h.y-465),sc=.676*depth;
- let row=h.dir===3?1:h.dir,col=h.moving?[1,2,3,0][Math.floor(walktime/33)%4]:0;
+ const h=hero,sc=heroScale('yard',h.y),depth=sc/.676;
+ let row=h.dir===3?1:h.dir,col=0;
  let mirror=h.dir===3;
  if(action){
   row=3;const t=action.t;
   if(action.type==='pour'){mirror=false;col=t<.15?0:t<.29?1:t<.44?2:t<.94?3:t<1.07?2:t<1.18?1:0}
   else col=t<.73?Math.floor(t/.18)%2:0
  }else if(!h.moving&&filled&&watered.size<5&&(h.dir===1||h.dir===3)){row=3;col=0}
- let height=260*sc;
  const idle=!h.moving&&!action?Math.sin(time*3.3)*1.12:0;
  let off=row===3?[133,438,746,1045][col]:bx[col];
  let foot=row===3?[1224,1223,1223,1223][col]:by[row];
@@ -309,8 +319,13 @@ function actor(){
  disk(x,y-1,28,'#4125237a',6);
  if(action?.type==='pull'){harvestActor(x,y,depth);return}
  c.save();c.translate(x,y);c.scale(mirror?-1:1,1);
- let left=col*313,top=row*313;
- c.drawImage(boy,left,top,313,313,Math.round((left-off)*sc),Math.round((top-foot)*sc-idle),313*sc,313*sc+idle);c.restore();
+ if(h.moving&&!action)drawMovingHero(h,sc);
+ else if(row===1)drawChild(0,256*sc,null,0,idle);
+ else{
+  const left=col*313,top=row*313;
+  c.drawImage(boy,left,top,313,313,Math.round((left-off)*sc),Math.round((top-foot)*sc-idle),313*sc,313*sc+idle)
+ }
+ c.restore();
  if(y<626&&x>740&&x<1082){
   cut([[848,579],[857,574],[885,574],[897,582],[892,623],[884,628],[855,627]]);
   cut([[908,624],[908,614],[916,610],[918,543],[899,543],[898,553],[885,553],[889,536],[897,532],[918,530],[920,514],[945,513],[945,540],[938,548],[938,609],[947,614],[947,627]]);
@@ -364,14 +379,7 @@ function sun(x,y){
 }
 function hud(){
  if(quiet)return;
- if(dialog){
-  c.save();if(!outdoors()&&hero.y>713)c.translate(0,-535);panel(256,725,1160,170,'#241f17f5','#f5d197');
-  text(dialog.name,302,774,29,'#ffd582','left',700);text(dialog.lines[0],302,837,29);
-  if(dialog.sleep){
-   text('稍后  Esc',1140,774,23,'#eadbbf','right');
-   text('睡觉  E  ›',1368,774,24,'#ffda78','right',700)
-  }else text('继续  ›',1368,774,23,'#eadbbf','right');c.restore();return
- }
+ if(dialog){drawTalk();return}
  if(marble||sheet)return;
  let n=countToday(),o=aim||nearby(),target=aim||(hover&&actionable(hover)&&!(hover===pump&&filled)?hover:null)||focus();
  if(!action){
@@ -388,7 +396,7 @@ function hud(){
  if(storageIssue){panel(35,148,365,49);text('浏览器暂时无法保存进度',56,172,23,'#ffd080')}
  if(action)msg=action.type==='pull'?'拔萝卜…':action.type==='pour'?'正在浇水…':'吱呀，吱呀…';
  else if(toast&&toast.until>time)msg=toast.text;
- else if(!interacted&&time<8)msg='点地面走动，点物件互动   ·   也可以用 WASD 和 E';
+ else if(!interacted&&time<8)msg='点水井打水　·　WASD 走动，E 互动';
  else if(o)msg='E   '+promptFor(o);
  else if(!path.length&&time-lastMove>3&&!loaded)msg='按 E 前往下一处';
  if(msg){
@@ -400,7 +408,12 @@ function hud(){
 function startMarble(){
  marble={x:423,y:673,tx:1212,ty:297,vx:0,vy:0,angle:-.35,power:.68,shots:0,rolling:false,drag:false,win:false};quiet=false;keys.clear();hover=null
 }
-function exitMarble(){marble=null;keys.clear();hero.dir=2;notify(done?'奶奶喊你吃饭啦！按 T 可以回屋。':'想再玩，来门口找栓柱。')}
+function exitMarble(){
+ const {win,shots}=marble;
+ marble=null;keys.clear();hero.dir=2;
+ if(win)talk(shots===1?'gate.done':'gate.slow',()=>notify('按 T 回屋。'));
+ else notify('想再玩，去门口找栓柱。')
+}
 function fire(){
  const m=marble;if(!m||m.rolling)return;
  if(m.win){exitMarble();return}
@@ -459,7 +472,7 @@ function drawMarble(){
  panel(72,43,420,81);text('弹玻璃球',109,83,32,'#fce3a4','left',700);text('已弹 '+m.shots+' 下',451,84,25,'#fff6dd','right');
  panel(711,50,268,60);text('力道',730,81,22);rect(802,74,154,14,'#706553');rect(802,74,154*m.power,14,'#ffda78');
  panel(1268,46,136,60);text('回院子',1336,77,24,'white','center');
- const guide=m.win?'进窝了！栓柱说，“明儿放学咱再来！”    点击继续':'按住蓝珠往后拉，松手弹进土窝   ·   左右瞄准，上下调力，空格弹出';
+ const guide=m.win?'进窝了！　点一下继续':'向后拖蓝珠，松手弹出　·　方向键调整，空格弹出';
  panel(342,841,988,66);text(guide,836,874,25,'#fff5dc','center')
 }
 function setHelp(value){
@@ -480,7 +493,7 @@ canvas.onpointerdown=e=>{
  if(quiet&&!dialog)toggleQuiet();
  if(sheet){sheetClick(x,y);return}
  if(dialog){
-  if(dialog.sleep&&x>964&&x<1178&&y>725&&y<810)dialog=null;
+  if(sleepChoice()&&x>1090&&x<1240&&y>(hero.y>713?190:725)&&y<(hero.y>713?275:810))dialog=null;
   else nextLine();
   return
  }
@@ -494,8 +507,10 @@ canvas.onpointerdown=e=>{
   return
  }
  if(action)return;
+ if(lifeTarget(x,y)){openLife();return}
  const showTrial=!interacted&&!storageIssue;keys.clear();toast=null;interacted=true;
  if(preview&&x>=35&&x<=299&&y>=154&&y<=202){skipToFair();return}
+ if(fieldOpen()&&x>=1160&&x<=1408&&y>=181&&y<=240){fieldShortcut();return}
  if(trip.ended&&sleepTarget(x,y)){goToBed();return}
  if((outdoors()||loaded)&&bookTarget(x,y)){openBook();return}
  if(outdoors()){streetClick(x,y);return}
@@ -515,7 +530,7 @@ canvas.onpointerleave=()=>hover=null;
 canvas.onpointerup=()=>{if(marble?.drag)fire()};
 canvas.onpointercancel=()=>{if(marble)marble.drag=false};
 window.addEventListener('keydown',e=>{
- const k=/^Key[WASD]$/.test(e.code)?e.code[3].toLowerCase():e.key.toLowerCase();if(e.metaKey||e.ctrlKey||e.altKey)return;
+ const k=/^Key[WASDZCNRY]$/.test(e.code)?e.code[3].toLowerCase():e.key.toLowerCase();if(e.metaKey||e.ctrlKey||e.altKey)return;
  if(k===' '||k.startsWith('arrow'))e.preventDefault();
  if(e.repeat)return;
  if(k==='escape'||k==='?'||k==='/'){
@@ -532,6 +547,7 @@ window.addEventListener('keydown',e=>{
  if(k==='f'){full();return}
  audio.start();
  if(sheet){
+  if(lifeActive()){lifeKey(k);return}
   if(bookActive()){bookKey(k);return}
   if(sheet==='deal'&&['1','2','w','s','a','d','arrowleft','arrowright','arrowup','arrowdown'].includes(k)){
    choice=['2','s','d','arrowright','arrowdown'].includes(k)?1:0;audio.cue('plink')
@@ -539,9 +555,13 @@ window.addEventListener('keydown',e=>{
   if(['e',' ','enter'].includes(k))sheetAction();
   return
  }
+ if(k==='y'&&!dialog&&!marble&&!action){openCloset();return}
+ if(k==='n'&&!dialog&&!marble&&!action){openLife();return}
+ if(k==='c'&&!dialog&&!marble&&!action&&fieldOpen()){fieldShortcut();return}
  if(k==='b'&&!dialog&&!marble&&!action){openBook();return}
  if((k==='g'||k==='j')&&(!dialog||preview)){skipToFair(k==='j');return}
- if(k==='v'&&trip.scene==='town'&&!dialog){overview=!overview;cam=camera();return}
+ if(k==='r'&&!dialog&&trip.scene==='grove'&&!overview){markWestTree();return}
+ if(k==='v'&&['town','grove'].includes(trip.scene)&&!dialog){overview=!overview;cam=camera();return}
  if(k==='t'&&!action&&!marble&&!dialog){
   if(trip.ended){goToBed();return}
   if(!outdoors()){keys.clear();approach(door);return}
@@ -549,12 +569,13 @@ window.addEventListener('keydown',e=>{
  if(['e',' ','enter'].includes(k)){if(quiet)toggleQuiet();interact();return}
  if(!dialog){keys.add(k);if(['a','w','s','d'].includes(k)||k.startsWith('arrow'))hover=null}
 });
-window.onkeyup=e=>keys.delete(/^Key[WASD]$/.test(e.code)?e.code[3].toLowerCase():e.key.toLowerCase());
+window.onkeyup=e=>keys.delete(/^Key[WASDZC]$/.test(e.code)?e.code[3].toLowerCase():e.key.toLowerCase());
 window.onblur=()=>{keys.clear();if(marble)marble.drag=false};
 let last=0;
 function frame(ms){
  let dt=Math.min((ms-last)/1000,.05);last=ms;
  if(!paused){
+  if(displayChanged)fitDisplay();
   time+=dt;audio.tick(time);
   if(marble)marbleStep(dt);
   else if(!dialog&&!sheet&&dusk<=0){
@@ -568,9 +589,12 @@ function frame(ms){
   updateAir(dt);if(!trip.fair)light=Math.min(countToday()/5,light+dt*.17);
   if(outdoors())drawStreet();
   else if(marble)drawMarble();
-  else{c.drawImage(yard,0,0,W,H);breeze();earth();gardenArt();actor();air();eveningLight();hud();dayFade(dt)}
+  else{c.drawImage(yard,0,0,W,H);breeze();earth();gardenArt();seasonAir();drawFamily(false);actor();drawFamily(true);air();eveningLight();hud();dayFade(dt)}
   drawOverlay(dt)
  }
  requestAnimationFrame(frame)
 }
-Promise.all([yard.decode(),boy.decode(),harvestArt.decode(),landscape.decode(),stalls.decode(),carrier.decode(),...residentArt.map(i=>i.decode()),...tradeArt.map(i=>i.decode())]).then(()=>{resumeGarden();requestAnimationFrame(frame)});
+Promise.all([yard.decode(),...lifeArt.map(i=>i.decode()),boy.decode(),harvestArt.decode(),landscape.decode(),stalls.decode(),carrier.decode(),...residentArt.map(i=>i.decode()),...tradeArt.map(i=>i.decode())]).then(()=>{
+ fitDisplay();resumeGarden();requestAnimationFrame(frame);
+ prepareVillage().catch(err=>console.warn('沿用原版村景',err))
+});

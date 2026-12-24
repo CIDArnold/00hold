@@ -1,18 +1,27 @@
 // Map art, market, and the first-sale keepsake. Draw in world units before drawing the HUD.
 const exitGate={id:'exit',x:733,y:853,ax:738,ay:872,label:'走出院门'};
-function traveler(town){
- const h=hero,s=town?.204:.65,ix=h.moving?[1,2,3,0][Math.floor(walktime/(town?14:32))%4]:0;
+function traveler(){
+ const h=hero,s=heroScale(trip.scene,h.y);
  const row=h.dir===3?1:h.dir;
  c.save();c.translate(h.x,h.y);
- c.rotate(-.19);disk(45*s,-9*s,107*s,'#4a2a2960',24*s);c.rotate(.19);
- disk(0,0,53*s,'#311e2280',10*s);
- c.scale(h.dir===3?-s:s,s);
- c.drawImage(boy,313*ix,313*row,313,313,ix*313-bx[ix],row*313-by[row],313,313);
+ if(trip.scene==='town')groundShadow(256*s);
+ else{
+  c.rotate(-.19);disk(45*s,-9*s,107*s,'#4a2a2960',24*s);c.rotate(.19);
+ disk(0,0,53*s,'#311e2280',10*s)
+ }
+ if(atField()&&fieldPose()){c.restore();return}
+ if(h.dir===3)c.scale(-1,1);
+ if(h.moving)drawMovingHero(h,s);
+ else if(row===1)drawChild(0,256*s,null,0);
+ else{
+  c.scale(s,s);
+  c.drawImage(boy,0,313*row,313,313,-bx[0],row*313-by[row],313,313)
+ }
  c.restore()
 }
 const carrier=new Image();carrier.src='friend.png';
 function pullCart(town){
- if(!loaded||!biz.stock||away()||!town&&unlocked())return;
+ if(!loaded||!biz.stock||away()||!town&&unlocked()||town&&atField())return;
  const a=town?trail.at(-1):{x:525,y:775};
  if(!a)return;
  const start=town&&trail.length<10;
@@ -33,6 +42,8 @@ function pullCart(town){
  c.restore()
 }
 function outdoorsAir(){
+ drawVillageWater();
+
  for(let i=0;i<23;i++){
   const a=time*.7+i*33.45;
   c.globalAlpha=.42+.38*Math.cos(a);
@@ -54,6 +65,7 @@ function ribbon(x,y,s,accent=false,place){
 }
 function roadHints(){
  if(quiet||dialog||sheet)return;
+ if(inWoods()){woodHints();return}
  const t=heading||(hover?.person?visibleLocals.find(p=>p.id===hover.id):hover)||tripAim();
  if(path.length){
   c.save();c.setLineDash([2/cam.zoom,16/cam.zoom]);c.lineCap='round';
@@ -63,13 +75,21 @@ function roadHints(){
  if(overview){
   for(const o of places()){
    const xx=(o.ax-cam.x)*cam.zoom,yy=(o.ay-cam.y)*cam.zoom;
-   c.save();c.resetTransform();ribbon(xx,yy,o.label,t===o,o);c.restore()
+   c.save();screenTransform();ribbon(xx,yy,localLabel(o),t===o,o);c.restore()
+  }
+  if(trip.sold===4&&!biz.sketch){
+   const girl=visibleLocals.find(p=>p.person.index===1&&p.status!=='回家');
+   if(girl){
+    const x=(girl.x-cam.x)*cam.zoom,y=(girl.y-cam.y)*cam.zoom;
+    const signY=markers.some(m=>Math.abs(x-m.x)<145&&Math.abs(y-48-m.y)<43)?y+40:y-48;
+    c.save();screenTransform();ribbon(x,signY,'找乐乐',true,girl);c.restore()
+   }
   }
   disk(hero.x,hero.y,9,'#fff5cc');disk(hero.x,hero.y,6,'#c1391b')
- }else if(t){
+ }else if(t&&(!atField()||heading||hover)&&t.id!=='bed'){
   const px=clamp((t.ax-cam.x)*cam.zoom,78,W-84),py=clamp((t.ay-cam.y)*cam.zoom,157,H-116);
   const outside=Math.abs(px-(t.ax-cam.x)*cam.zoom)>30||Math.abs(py-(t.ay-cam.y)*cam.zoom)>60;
-  c.save();c.resetTransform();
+  c.save();screenTransform();
   let label=localLabel(t);
   if(outside){
    let d=Math.atan2(t.y-hero.y,t.x-hero.x);
@@ -85,23 +105,32 @@ function roadHints(){
 function drawStreet(){
  const town=trip.scene==='town';
  cam=camera();markers=[];
+ if(inDistrict()){drawDistrict();return}
  c.save();rect(0,0,W,H,'#152c25');
  c.scale(cam.zoom,cam.zoom);c.translate(-cam.x,-cam.y);
- if(town){c.imageSmoothingEnabled=overview;c.drawImage(landscape,0,0,1448,1086);outdoorsAir()}
+ if(town){drawVillageGround();outdoorsAir();drawBackGarden()}
+ else if(inWoods())woodBackground();
  else marketBackground();
- if(town)villageActors();
- else{pullCart(false);traveler(false);foregroundMarket()}
- c.save();c.resetTransform();eveningLight();c.restore();
- roadHints();c.restore();if(!town)marketLabels();
+ if(town){villageActors();c.save();screenTransform();seasonAir();c.restore()}
+ else if(inWoods())woodActors();
+ else{pullCart(false);traveler();foregroundMarket()}
+ c.save();screenTransform();eveningLight();c.restore();
+ roadHints();c.restore();if(!town&&!inWoods())marketLabels();
  if(quiet||sheet)return;
  if(dialog){hud();return}
+ if(inWoods()){woodHud();return}
  const target=closest();
- let task=trip.sold?'回屋找奶奶存钱':loaded?(town?'过两座桥去桥头':'找吴伯，卖萝卜'):'逛逛村子，再回家';
+ let task=trip.sold?'回屋找奶奶':loaded?(town?'过桥去集市':onDuty(5)?'找吴伯卖菜':'把菜放进代收筐'):'在村里走走';
  if(trip.ended)task='存菜 '+biz.stock+' 根　·　'+cash(balance());
- panel(35,34,396,105,'#202a20ee');sun(75,68);text(town?'槐湾村':away()?venue().name:'桥头集市',111,68,27,'#fff1cc','left',700);
+ if(atField()&&!overview)task=fieldStatus();
+ panel(35,34,396,105,'#202a20ee');sun(75,68);text(atField()&&!overview?'屋后菜地':town?'槐湾村':away()?venue().name:'桥头集市',111,68,27,'#fff1cc','left',700);
  text(villageTime()+'  ·  第 '+calendar()+' 天',412,69,21,'#e2d4b8','right');text(task,58,111,24);
  if(town){panel(1442,844,193,64);text(overview?'返回  V':'全村图  V',1539,876,25,'#fff1cc','center',600)}
- let tip=overview?'点选地点，浩林会沿路走过去':heading?'正在去'+localLabel(heading)+'　·　按方向键接手':toast&&toast.until>time?toast.text:target&&!(target.id==='buyer'&&trip.sold&&!trip.ended)?'E　'+localLabel(target):town?'WASD 走路　·　V 看地图　·　E 前往'+localLabel(tripAim()):'点摊位交谈　·　E 前往'+localLabel(tripAim());
+ const follow=localLabel(tripAim());
+ let tip=overview?'点一个地方出发':heading?'去'+localLabel(heading)+'　·　方向键接手':
+  toast&&toast.until>time?toast.text:target&&!(target.id==='buyer'&&trip.sold&&!trip.ended)?
+  'E　'+localLabel(target):(town?'V 全村图　·　':'')+'E 去'+follow;
+ if(!overview&&atField()&&!heading&&!(toast&&toast.until>time)&&!target)tip='点田垄，或靠近按 E。';
  if(tip){
   const w=tip.length*24+64;
   const ty=!town&&(onFair()||unlocked())?69:882;
@@ -114,6 +143,7 @@ function glass(x,y,r,col){
  disk(x+5,y+r*.77,r,'#38250d40',r*.33);disk(x,y,r,grad);disk(x-r*.28,y-r*.36,r*.17,'#fffef8')
 }
 function paper(){
+ if(lifeActive()){drawLife();return}
  if(bookActive()){drawBook();return}
  rect(0,0,W,H,'#14201682');
  panel(424,175,824,608,'#523621','#583619');
@@ -132,35 +162,35 @@ function paper(){
   button('捡起第四颗弹珠　 E',585,502,true);return
  }
  if(sheet==='receipt'){
-  print('第一桶金 · 序',247,43,green);
+  print('第一筐萝卜',247,43,green);
   print('槐湾村　／　第 '+biz.firstDay+' 天　／　浩林的第一笔账',300,21,rust);
   print('卖出 '+trip.sold+' 根萝卜　 ×　每根 '+(biz.first/trip.sold)+' 角',382);
   print('当日收了 '+cash(biz.first),466,44,rust);
-  print(trip.sold===4?'留下一根。丫美照着画了叶子，四个人都签了名。':'空筐往纸上一扣，四个人围着圆印签了名。',557,25);
-  print('往后爷爷每两天帮你收一茬。再收五根，就能自己摆摊了。',602,25,green);
-  button('回屋睡到大集　 E',610,452,true);return
+  print(trip.sold===4?(biz.sketch?'乐乐画的萝卜，一条腿长，一条腿短。':'给乐乐留了一根。白天按 V 去村里找她。'):'五根都卖了。收条和零钱一起放进铁盒。',557,25);
+  print('爷爷把小锄头搁在门边，说有块地要交给你。',602,25,green);
+  button('听爷爷说　 E',610,452,true);return
  }
  print(onDuty(5)?'吴伯的菜店':'吴伯的代收筐',245,42,green);
- print(onDuty(5)?'你爷爷跟我几十年的交情了。天天都收，一根三角。':'吴伯留了条子，菜放筐里，钱从台秤底下取。',298,22,rust);
+ print(onDuty(5)?'每根三角，筐里有五根。':'每根三角。菜放筐里，钱在秤下。',298,22,rust);
  if(sheet==='deal'){
   for(let i=0;i<2;i++){
    const y=368+99*i,active=choice===i;
    panel(489,y,694,83,active?green:'#f1dfb9',active?'#82652e':'#c4a977');
-   print(i?'2　卖四根，留一根画摊位牌':'1　五根全卖，带回收条',y+40,27,active?'#fff4d9':ink,513,'left');
+   print(i?'2　卖四根，留一根给乐乐':'1　五根全卖',y+40,27,active?'#fff4d9':ink,513,'left');
    print(cash((5-i)*price),y+40,28,active?'#ffdc86':rust,1153,'right')
   }
-  print('自己摆摊能卖五角，等再收一茬就能试。按 1 / 2 选数量。',605,23);
+  print('按 1 或 2 选数量',605,23);
   button('先不卖　Esc',490,264,false);button('核对金额　E',802,380,true)
  }else{
   print('交给吴伯 '+(5-choice)+' 根萝卜',396,31);
   print('收款 '+cash((5-choice)*price),478,46,rust);
-  print(choice?'秀秀会把留下的那根放进里兜。':'丫美会替你收好这张收条。',567,26);
+  print(choice?'留一根给乐乐画招牌。':'五根都卖，收好零钱。',567,26);
   button('改数量　Esc',490,264,false);button('确认成交　E',802,380,true)
  }
 }
 function drawOverlay(dt){
  if(!quiet&&!sheet&&!dialog&&!marble){
-  if(dusk<=0){drawBookTab();drawVillageClock()}
+  if(dusk<=0){drawBookTab();drawVillageClock();fieldTab();lifeTab()}
   if(preview){panel(35,154,264,48,'#824025ed');text('独立试玩　G 返回',167,179,21,'#fff3d0','center')}
   if(!preview&&!outdoors()&&!loaded&&day===1&&!interacted&&!storageIssue){
    panel(35,153,250,52);text('试卖第一筐　G',160,179,23,'#ffe3a5','center');

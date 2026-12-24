@@ -9,10 +9,10 @@ const price=3;
 let biz;
 function initialTrade(packed=false){
  const date=trip.fair?7:5;
- return {date,stock:packed&&!trip.sold?5:0,money:trip.sold*5,first:trip.sold*5,firstDay:date,
-  next:date+2,level:0,land:0,last:0,produced:packed?5:0,met:[],log:[],bonus:0}
+ return {life:newLife(),date,stock:packed&&!trip.sold?5:0,money:trip.sold*5,first:trip.sold*5,firstDay:date,
+  next:date+2,level:0,land:0,last:0,produced:packed?5:0,met:[],log:[],bonus:0,beds:[0,0,0],chat:Array(9).fill(0),sketch:0,firstInPerson:false,handPicked:false,thinTalk:false,greens:0}
 }
-function readTrade(state,packed){
+function readTrade(state,packed,savedDay=day){
  const s=state??initialTrade(packed);
  const count=v=>Number.isSafeInteger(v)&&v>=0;
  if(!['date','stock','money','first','firstDay','next','level','land','last','produced','bonus'].every(k=>count(s[k]))||
@@ -21,7 +21,19 @@ function readTrade(state,packed){
   !Array.isArray(s.met)||!s.met.every(id=>farmers.some(f=>f.id===id))||
   !Array.isArray(s.log)||!s.log.every(v=>typeof v==='string')||s.log.length>4||
   (!trip.ended&&(s.produced!==(packed?5:0)||s.stock!==(packed&&!trip.sold?5:0))))throw Error('invalid market record');
- biz=s
+ // Older saves have no back garden. Dates here record watering day.
+ const beds=s.beds===undefined?[0,0,0]:s.beds;
+ if(!Array.isArray(beds)||beds.length!==3||!beds.every(v=>count(v)&&
+  (v===0||trip.ended&&(v<=2||v>=5&&v<=s.date))))throw Error('invalid garden beds');
+ const chat=s.chat===undefined?Array(9).fill(0):s.chat;
+ const sketch=s.sketch===undefined?0:s.sketch;
+ if(!Array.isArray(chat)||chat.length!==9||!chat.every(n=>count(n)&&n<6)||
+  ![0,1,2].includes(sketch)||(sketch===1&&trip.sold!==4)||(sketch===2&&trip.sold!==5))throw Error('invalid conversations');
+ for(const key of ['firstInPerson','handPicked','thinTalk']){
+  if(s[key]!==undefined&&typeof s[key]!=='boolean')throw Error('invalid story flag')
+ }
+ if(s.greens!==undefined&&![0,1,2].includes(s.greens))throw Error('invalid garden story');
+ biz={firstInPerson:false,handPicked:false,thinTalk:false,greens:0,...s,life:readLife(s.life,packed?s.date:savedDay),beds:[...beds],chat:[...chat],sketch}
 }
 function loadBasket(){loaded=true;biz.produced=biz.stock=5}
 function balance(){return biz.money}
@@ -36,6 +48,7 @@ function unlocked(){return trip.ended&&biz.produced>=10}
 function note(s){biz.log.unshift('第 '+calendar()+' 天　'+s);biz.log.length=Math.min(4,biz.log.length);saveGarden()}
 function firstSale(q){
  if(!loaded||trip.scene!=='market'||trip.sold||biz.stock!==5||![4,5].includes(q))return false;
+ biz.firstInPerson=onDuty(5);
  trip.sold=q;biz.stock=0;biz.firstDay=calendar();biz.money=biz.first=price*q;
  note('吴伯收菜　'+q+' 根　+'+cash(biz.first));return true
 }
@@ -73,11 +86,14 @@ function improve(k){
  note((k==='level'?tiers[biz.level]:'扩种菜地')+'　−'+cash(cost));return true
 }
 const farmers=[
- {id:'lan',name:'兰婶',home:'wheat',goods:'馒头和鸡蛋',hello:'刚揭了锅盖，半个村都闻得着。赶集那天，我挑两笼去。',again:'又来啦？这回可别踩着院门旁那只芦花鸡。',busy:'浩林，又碰上你啦。来，替婶看看馒头蒸开花了没？'},
- {id:'he',name:'何大爷',home:'stone',goods:'河鲜',hello:'石桥底下那片回水湾，鱼都爱往那儿钻。',again:'来瞧桥底下的鱼？你一跺脚，它们就藏起来了。',busy:'认出我啦？今早刚从石桥下捞的，看这尾巴还会甩呢。'}
+ {id:'lan',name:'兰婶',home:'wheat',goods:'馒头和鸡蛋'},
+ {id:'he',name:'何大爷',home:'stone',goods:'河鲜'}
 ];
 function talkFarmer(id){
- const f=farmers.find(item=>item.id===id),known=biz.met.includes(id);
+ const known=biz.met.includes(id);
  if(!known){biz.met.push(id);saveGarden()}
- say(f.name+(onFair()?'　·　'+f.goods:''),[onFair()?(known?f.busy:'浩林吧？我从'+villages.find(v=>v.id===f.home).name+'来卖'+f.goods+'。旁边给你留了块地方。'):known?f.again:f.hello])
+ const later=calendar()%2===0;
+ const scene=onFair()?(known?'.busy':'.fair'):!known?'.first':later?(id==='he'?'.next':'.home'):'.again';
+ talk(id+scene)
+
 }

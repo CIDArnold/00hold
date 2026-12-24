@@ -40,7 +40,8 @@ function farmerSprite(idx,x,y,size,selling){
 function ownSprite(x,y,width,level=biz.level){
  const s=width/724;
  disk(x+6,y-1,width*.42,'#64370f55',width*.061);
- c.drawImage(stallArt,level*724,0,724,724,x-width/2,y-670*s,width,width)
+ c.drawImage(stallArt,level*724,0,724,724,x-width/2,y-670*s,width,width);
+ if(biz.sketch===1)drawSketch(x-width*.29,y-width*.2,width/310)
 }
 function crowdSprite(i,x,y,size,flip=false){
  c.save();

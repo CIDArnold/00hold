@@ -17,8 +17,9 @@ function openBook(page='book',msg=''){
 function startOrder(id){
  const q=offers()[id];
  if(!q.max){
-  const words=id==='owner'&&biz.last===calendar()?'今天收过摊了。剩下的菜能交给吴伯，也能留着下回卖。':'筐里已经空啦。按 B 看看下回什么时候收菜。';
-  say(id==='owner'?'栓柱':'吴伯',[words]);return
+  if(id==='owner')talk(biz.last===calendar()?'stall.closed':'stall.empty');
+  else talk(onDuty(5)?'wu.empty':'wu.closed');
+  return
  }
  orderType=id;units=q.max;openBook('order')
 }
@@ -35,8 +36,9 @@ function confirmOrder(){
  ask(id==='buyer'?'交给吴伯':'吆喝开卖',units+' 根萝卜　·　实收 '+cash(net)+'　·　还剩 '+(biz.stock-units)+' 根','确认成交',()=>{
   if(!tradeSale(id,units)){sheet=null;return}
   sheet=null;audio.cue('win');
-  say(id==='buyer'?(onDuty(5)?'吴伯':'浩林　·　代收筐'):onFair()?'栓柱　·　大集收摊':'栓柱　·　桥头收摊',
-   [(id==='buyer'?(onDuty(5)?'我都过完秤了。':'钱在秤底下。'):onFair()?'赶集的人真多，嗓子都喊哑了！':'收摊喽！')+'卖了 '+units+' 根，净赚 '+cash(net)+'。'+(biz.stock?'还剩 '+biz.stock+' 根。':'空筐回家啦！')])
+  const scene=id==='buyer'?(!onDuty(5)?'wu.after':biz.stock?'wu.more':'wu.all'):
+   onFair()?'stall.fair':biz.stock?'stall.left':'stall.sold';
+  talk(scene,()=>notify('卖了 '+units+' 根，实收 '+cash(net)+'。',3))
  })
 }
 function sleepTarget(x,y){return x>=1160&&x<=1408&&y>=115&&y<=168}
@@ -52,10 +54,10 @@ function waitForDay(d){
  ask('睡到第 '+d+' 天早上','爷爷会收 '+count+' 根。'+(fair?'那天在'+fair.name+'开大集。':'到时筐里有 '+(biz.stock+count)+' 根。')+(today()&&biz.last!==calendar()?' 今天的大集将结束。':''),'回家休息',()=>{
   const total=advanceTo(d);
   if(atBed){
-   openBook('wake',total?'爷爷帮忙收了 '+total+' 根萝卜。':'院里的公鸡叫了，天亮啦。');
+   openBook('wake',total?'爷爷帮忙收了 '+total+' 根萝卜。':'天亮了。');
    audio.cue('win');return
   }
-  openBook('book',(total?'新收了 '+total+' 根萝卜。':'早啊，浩林。')+(fair?'今天去'+fair.name+'赶大集吧！':'看看今儿去哪儿。'))
+  openBook('book',(total?'新收了 '+total+' 根萝卜。':'早啊，浩林。')+(fair?'今天去'+fair.name+'赶大集吧！':'今天去哪儿？'))
  })
 }
 function invest(k){
@@ -66,7 +68,7 @@ function invest(k){
 }
 function ride(v){
  changeScene(v.id,today()===v?618:252,693,1);
- notify(onFair()?(unlocked()?'今天开大集，点自己的摊位就能卖菜。':'今天开大集，去找吴伯吧。'):away()?(today()?'村里人赶集去了，四处转转吧。':'今天没集，去跟村里人打个招呼吧。'):'桥头天天开，吴伯就在秤旁边。',3)
+ notify(onFair()?(unlocked()?'大集开了，去摆摊吧。':'今天赶集，去找吴伯。'):away()?(today()?'今天别处赶集。':'今天没集，随处走走。'):'桥头天天收菜。',3)
 }
 function controls(){
  const rows=[];
@@ -83,7 +85,7 @@ function controls(){
   }
  }else if(sheet==='book'){
   const can=trip.ended,d=calendar(),next=d+7-d%7;
-  add(346,427,452,'去桥头或外村　›',()=>openBook('travel'));
+  add(346,427,452,'去镇上、桥头或外村　›',()=>openBook('travel'));
   add(346,507,452,can?'等到收菜　·　第 '+biz.next+' 天':'先卖菜，回屋打开铁盒',()=>waitForDay(biz.next),can);
   add(346,587,452,'等到大集　·　第 '+next+' 天',()=>waitForDay(next),can);
   add(346,667,452,'回家睡一晚',()=>waitForDay(d+1),can);
@@ -91,7 +93,8 @@ function controls(){
   add(873,427,451,!unlocked()?'累计收 10 根解锁摆摊':s?'换'+tiers[biz.level+1]+'　·　'+cash(s):'遮阳棚已升满',()=>invest('level'),unlocked()&&!!s&&s<=balance());
   add(873,507,451,l?'扩种到每茬 '+yields[biz.land+1]+' 根　·　'+cash(l):'菜地已开满',()=>invest('land'),can&&!!l&&l<=balance())
  }else if(sheet==='travel'){
-  villages.forEach((v,i)=>add(337+342*i,622,312,trip.scene===v.id?'已在这里':today()===v?'去赶大集':'去'+(i?v.name:'桥头'),()=>ride(v),trip.scene!==v.id))
+  villages.forEach((v,i)=>add(337+342*i,622,312,trip.scene===v.id?'已在这里':today()===v?'去赶大集':'去'+(i?v.name:'桥头'),()=>ride(v),trip.scene!==v.id));
+  add(337,692,996,trip.scene==='township'?'已在镇上':'去镇上　·　幼儿园和爸爸的小酒厂',()=>enterDistrict('township'),trip.scene!=='township')
  }else if(sheet==='order'){
   const max=offers()[orderType].max;
   add(566,491,106,'−',()=>{units=Math.max(1,units-1)},units>1);
@@ -132,7 +135,7 @@ function drawBook(){
  const center=(s,y,n=26,col=ink)=>print(s,836,y,n,col,'center');
  rect(0,0,W,H,'#13231ac2');panel(287,92,1098,756,'#583c27','#362919');panel(294,99,1084,742,'#fcf0ce','#fdebaf');
  panel(294,99,1084,111,green,'#34583e');
- const title=sheet==='sleep'?'回屋睡觉':sheet==='wake'?'槐湾村的早晨':sheet==='book'?'浩林的小账本':sheet==='travel'?'搭车赶集':sheet==='order'?(orderType==='owner'?tiers[biz.level]:'吴伯的菜店'):request.title;
+ const title=sheet==='sleep'?'回屋睡觉':sheet==='wake'?'槐湾村的早晨':sheet==='book'?'浩林的小账本':sheet==='travel'?'搭车出门':sheet==='order'?(orderType==='owner'?tiers[biz.level]:'吴伯的菜店'):request.title;
  print(title,345,155,39,'#fff1c7');print('第 '+calendar()+' 天　／　萝卜 '+biz.stock+' 根　／　'+cash(balance()),1138,156,24,'#ffdf9c','right');
  print('返回  Esc',1280,156,23,'#fff8e0','center');
  if(sheet==='sleep'||sheet==='wake'){
@@ -141,7 +144,7 @@ function drawBook(){
   if(sheet==='sleep'){
    center(today()?'睡醒就散集了。要赶今天的集，可以现在出发。':'夜里爷爷照看菜地，睡醒收好的菜都在筐里。',364,24,brick)
   }else{
-   center(bookMessage,363,25,brick);
+   center(bookMessage+'　'+(biz.life.manual?farmReport():dailyPlan()[0]),363,23,brick);
    center('筐里有 '+biz.stock+' 根萝卜　·　'+(today()?'大集每根卖 '+today().rate+' 角':'下次收菜在第 '+biz.next+' 天'),434,25,green)
   }
  }else if(sheet==='book'){
@@ -149,7 +152,7 @@ function drawBook(){
   const d=calendar(),next=Math.ceil(d/7)*7;
   print(today()?'今天 · '+today().name+'大集':'下次大集 · '+fairAt(next).name,346,267,32,green);
   print('第 '+next+' 天　'+fairAt(next).rate+' 角一根　每七天轮一次',346,319,23,brick);
-  print('麦场村、石桥村平时也能去逛。',346,375,23,muted);
+  print(trip.sold===4&&!biz.sketch?'白天在村里按 V，找乐乐画招牌。':'麦场村、石桥村平时也能去逛。',346,375,22,muted);
   print(unlocked()?tiers[biz.level]+'　·　日售 '+capacity[biz.level]+' 根':'小菜地　·　已收 '+biz.produced+' 根',873,267,31,green);
   print('每两天收 '+yields[biz.land]+' 根'+(biz.bonus?'　间苗另加 2 根':'　帮忙间苗可多收 2 根'),873,319,22,muted);
   print('吴伯收 3 角　自己卖 5 角　大集多卖 3 根',873,374,21,brick);
@@ -164,7 +167,6 @@ function drawBook(){
    print(due===d?'今天开大集':'第 '+due+' 天开大集',n,518,24,brick,'center');
    print(v.rate+' 角 / 根　'+(v.fee?'运费 '+v.fee+' 角':'免运费'),n,567,22,muted,'center')
   });
-  center('大集每七天轮一村。搭车免费，卖出再扣一次运费。',734,23,green)
  }else if(sheet==='order'){
   const q=offers()[orderType],own=orderType==='owner';
   center(own?(onFair()?venue().name+'大集':'桥头零卖')+'　·　每天出摊一次':'爷爷的老朋友　·　天天收，不限量',281,30,green);
@@ -172,7 +174,7 @@ function drawBook(){
   center('实收 '+cash(q.rate*units-q.fee),423,45,brick);
   center(units+' 根',523,33,green);center('这次最多卖 '+q.max+' 根，筐里还会剩 '+(biz.stock-units)+' 根。',603,22,muted)
  }else{
-  center(request.title,360,43,green);center(request.detail,460,27,ink);center('确认后会记到账本上。',540,22,muted)
+  center(request.title,360,43,green);center(request.detail,460,27,ink);center('核对好了再确认。',540,22,muted)
  }
  const list=controls();pickIndex(list);
  list.forEach((a,i)=>{
@@ -181,5 +183,5 @@ function drawBook(){
   print((sheet==='book'||sheet==='travel'?(i+1)+'　':'')+a.label,a.x+a.w/2,a.y+a.h/2,24,!a.ok?'#827660':active?'#fff8e3':ink,'center')
  });
  rect(344,759,980,1,'#c1a478');
- center((sheet!=='wake'&&bookMessage)||(sheet==='order'?'左右调整数量　·　E 核对　·　Esc 返回':'方向键选择　·　E 确认　·　Esc 返回'),798,22,bookMessage?brick:muted)
+ center(sheet==='travel'?'搭车免费，赶集卖出再扣运费。　·　数字选择　·　Esc 返回':(sheet!=='wake'&&bookMessage)||(sheet==='order'?'左右调整数量　·　E 核对　·　Esc 返回':'方向键选择　·　E 确认　·　Esc 返回'),798,22,bookMessage?brick:muted)
 }

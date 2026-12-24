@@ -3,7 +3,7 @@ const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/st
 const env={audio:{cue(){},start(){}},Image:class{},document:{getElementById:()=>({getContext:()=>({})})},window:{addEventListener(){}}};
 vm.createContext(env);
 const src=fs.readFileSync('game.js','utf8').split('Promise.all([yard.decode()')[0];
-for(const name of ['residents.js','trade.js','journey.js','garden.js'])vm.runInContext(fs.readFileSync(name,'utf8'),env);vm.runInContext(src,env);
+for(const name of ['roads.js','stride.js','motion.js','residents.js','trade.js','journey.js','garden.js','family.js','life.js','farm.js','grove.js','forest.js','neighborhood.js'])vm.runInContext(fs.readFileSync(name,'utf8'),env);vm.runInContext(src,env);
 const move=vm.runInContext(`(x,y,seq,fps,fast)=>{
  reset();hero.x=x;hero.y=y;
  for(const [input,s] of seq){

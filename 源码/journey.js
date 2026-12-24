@@ -9,50 +9,55 @@ function newJourney(){
 }
 function readTrip(data,packed){
  if(!data)return;
- if(!['yard','town','market','wheat','stone'].includes(data.scene)||![0,4,5].includes(data.sold)||
+ if(!['yard','town','market','wheat','stone','birch','grove','room','township'].includes(data.scene)||![0,4,5].includes(data.sold)||
    typeof data.fair!=='boolean'||typeof data.ended!=='boolean'||
    data.ended&&!data.sold||data.sold&&!data.fair||data.fair&&!packed||
-   !Array.isArray(data.visits)||!data.visits.every(x=>['shop','school','locust','kids','road','neighbor','aunt','truck'].includes(x)))
+   !Array.isArray(data.visits)||!data.visits.every(x=>['shop','school','locust','kids','road','neighbor','aunt','truck','wu.again','wu.afterFair'].includes(x)))
   throw Error('invalid trip');
  trip={...data}
 }
 const townPlaces=[
- ['home','浩林家',544,443,548,327,363,196,790,455],
+ ['woods','白桦林',400,72,400,51,337,0,443,142],
+ ['home','爷爷奶奶家',544,443,548,327,363,196,790,455],
+ ['north','屋后菜地',479,185,574,101,445,95,704,193],
  ['shop','小卖部',231,681,229,571,57,493,346,692],
  ['locust','歪槐树',560,687,588,550,503,458,798,657],
- ['school','幼儿园',1186,472,1189,317,1040,250,1347,481],
+ ['parents','爸妈家',1186,472,1189,317,990,250,1392,481],
  ['kids','河边小路',865,687,881,627,842,617,922,680],
- ['fair','桥头集市',972,778,1030,664,934,640,1338,813],
- ['road','村口',250,935,252,886,154,851,348,1015],
- ['neighbor','西邻',229,456,205,337,54,269,336,458]
+ ['wuHome','吴伯伯家',1110,799,1197,590,1025,520,1354,650],
+ ['fair','桥头集市',972,778,1030,685,934,651,1338,813],
+ ['road','村口搭车',250,935,252,886,154,851,348,1015],
+ ['neighbor','王爷爷王奶奶家',229,456,205,337,54,269,336,458]
 ];
 const stallPlaces=[
  ['back','回到木桥',146,600,120,437,0,376,220,909],
  ['buyer','吴伯菜店',1024,635,1043,311,806,187,1289,579],
  ['aunt','王婶',483,641,482,317,235,199,700,565],
- ['truck','搭车去外村',1417,665,1472,347,1321,331,1655,574]
+ ['truck','搭车出门',1417,665,1472,347,1321,331,1655,574]
 ];
 function prepare(rows){return rows.map(([id,label,x,y,ax,ay,l,t,r,b])=>({id,label,x,y,ax,ay,l,t,r,b}))}
 const destinations={town:prepare(townPlaces),market:prepare(stallPlaces)};
 function outdoors(){return trip.scene!=='yard'}
-function places(){return trip.scene==='town'?destinations.town:marketPlaces()}
-function streets(){return trip.scene==='town'?townRoads:away()&&!onFair()?squareRoads:marketRoads}
+function places(){if(inDistrict())return districtPlaces();return inWoods()?woodStops[trip.scene]:trip.scene==='town'?destinations.town:marketPlaces()}
+function streets(){if(inDistrict())return districtRoads[trip.scene];return inWoods()?woodRoads[trip.scene]:trip.scene==='town'?townRoads:away()&&!onFair()?squareRoads:marketRoads}
 function spot(id){return places().find(o=>o.id===id)}
 function tripHome(){
  if(trip.sold){
   if(trip.ended){openBook('sleep');return}
-  say('奶奶',['别往里倒，先托住盒底。','听见没有？纸底下还有一颗。'],()=>{sheet='box';audio.cue('plink')});return
+  const scene=trip.sold===4?(biz.sketch===1?'home.painted':'home.proud4'):biz.firstInPerson?'home.proud5':'home.box';
+  talk(scene,()=>{sheet='box';audio.cue('plink')});return
  }
- if(loaded){say('奶奶',['你爷爷跟桥头吴伯是老相识了，他天天都收菜。']);return}
+ if(loaded){talk('home.buyer');return}
  restAtHome()
 }
 function changeScene(scene,x,y,face=0,restoring=false){
- trip.scene=scene;if(loaded&&scene!=='yard')trip.fair=true;
+ fieldEffect=null;if(!['birch','grove'].includes(scene))biz.life.pal=-1;trip.scene=scene;if(loaded&&scene!=='yard')trip.fair=true;
  hero={x,y,dir:face,moving:false};path=[];aim=action=hover=dialog=marble=sheet=toast=null;
- keys.clear();overview=false;trail=[{x,y}];heading=null;marker=null;walktime=0;stepTime=0;lastMove=time;
+ keys.clear();overview=false;trail=[{x,y}];heading=null;marker=null;walktime=0;lastMove=time;
  interacted=true;quiet=false;$('panel').hidden=false;fade=.34;arriving=true;
  if(scene==='yard')light=trip.sold?.8:trip.fair?0:countToday()/5;
  if(outdoors())cam=camera();
+ placeFriend();
  if(!restoring){audio.cue('wood');saveGarden()}
 }
 function restoreScene(){
@@ -60,15 +65,20 @@ function restoreScene(){
  if(!outdoors())return;
  const pos=trip.position;
  const ok=Array.isArray(pos)&&pos.length===2&&pos.every(Number.isFinite)&&streets().legal(...pos);
- const [x,y]=ok?pos:(s==='town'?[535,455]:[287,732]);
+ // Keep a v0.13 save beside the same bridge, cart or courtyard gate.
+ if(s==='town'&&!ok&&Array.isArray(pos)&&pos.length===2&&pos.every(Number.isFinite)){
+  const near=townRoads.rejoin(...pos);
+  if(near){changeScene(s,...near,0,true);return}
+ }
+ const [x,y]=ok?pos:inDistrict()?districtEntry[s]:(s==='town'?[535,455]:s==='birch'?[820,796]:s==='grove'?westEntry:[287,732]);
  changeScene(s,x,y,0,true)
 }
 function enterTown(){
  const first=loaded&&!trip.fair;
 
  changeScene('town',510,478);
- if(first)say('栓柱　·　去桥头',['爷爷说，桥头的吴伯天天收菜。过了石板桥，往右走！','你领路。按 V 看全村，点菜摊就能过去。']);
- else notify('V 看全村　·　点地面走路，靠近后按 E',3)
+ if(first)talk('road.depart',()=>notify('按 V 看全村，点桥头集市。',3));
+ else notify('按 V 看全村。',3)
 }
 function skipToFair(big=false){
  if(preview){const s=preview;preview=null;reset();applyGarden(s);hero=s.at;light=s.lamp;notify('已回到原来的进度');return}
@@ -82,12 +92,17 @@ function skipToFair(big=false){
  improve('level');improve('land');advanceTo(14);ride(villages[1])
 }
 function tripAim(){
+ if(inDistrict())return spot('exit');
+ if(inWoods())return spot('return');
  if(trip.scene==='town')return spot(trip.sold&&!trip.ended||!loaded||trip.ended&&!biz.stock?'home':'fair');
  if(away()&&!onFair())return spot(farmers.find(f=>f.home===trip.scene).id)||spot('back');
  if(offers().owner.max)return spot('owner');
  return spot(!away()&&(!trip.sold||biz.stock)?'buyer':'back')
 }
 function closest(){
+ if(trip.scene==='grove')return nearbyWest();
+ const bed=nearBed();
+ if(bed)return bed;
  let found=null,d=trip.scene==='town'?41:118;
  for(const o of places()){
   const a=dist(hero.x-o.x,hero.y-o.y);
@@ -99,15 +114,24 @@ function closest(){
  return found
 }
 function localLabel(o){
+ if(o.id==='bed')return bedPrompt(o);
+ if(o.id==='north'&&!fieldOpen())return '屋后荒地';
  if(o.id==='buyer')return onDuty(5)?'吴伯收菜':'吴伯的代收筐';
  if(o.id==='owner'&&biz.last===calendar())return '今日已收摊';
  return o.label
 }
 function visit(o){
  hero.dir=2;hero.moving=false;keys.clear();hover=null;toast=null;
+ if(inDistrict()){visitDistrict(o);return}
+ if(o.id==='parents'){enterDistrict('room');return}
+ if(o.id==='wuHome'){talk(onDuty(5)?'house.wuOut':'house.wuIn');return}
+ if(inWoods()){woodVisit(o);return}
+ if(o.id==='woods'){openLife('invite');return}
+ if(dailyVisit(o))return;
+ if(o.id==='north'||o.id==='bed'){visitField(o);return}
  if(o.person){chatWith(o);return}
- if(o.id==='home'){changeScene('yard',737,775,2);if(trip.sold&&!trip.ended)notify('回屋找奶奶，把钱存进铁盒。',3);return}
- if(o.id==='fair'){changeScene('market',252,693,1);notify(trip.ended?'吴伯天天收菜。点自己的摊位可以零卖。':'找蓝褂子的吴伯，他和爷爷是老相识。',3);return}
+ if(o.id==='home'){changeScene('yard',737,775,2);if(trip.sold&&!trip.ended)notify('回屋找奶奶。',3);return}
+ if(o.id==='fair'){changeScene('market',252,693,1);notify(trip.ended&&unlocked()?'可以摆摊，也能交给吴伯。':onDuty(5)?'找穿蓝褂子的吴伯。':'吴伯回家了，菜放代收筐。',3);return}
  if(o.id==='back'){
   if(away()){changeScene('market',1417,665,3);return}
   changeScene('town',915,766,3);notify('木桥在左边，过槐树再走石板桥。');return
@@ -115,40 +139,40 @@ function visit(o){
  if(o.id==='truck'||o.id==='road'){openBook('travel');return}
  if(o.id==='lan'||o.id==='he'){talkFarmer(o.id);return}
  if(o.id==='owner'){startOrder('owner');return}
- if(o.id==='aunt'&&!onDuty(6)){say('浩林',['王婶七点半来摆摊，傍晚六点收摊。']);return}
- if(o.id==='shop'&&!onDuty(8)){say('门上的纸条',['早上八点半开门，傍晚六点半打烊。']);return}
- if(o.id==='neighbor'&&visibleLocals.some(p=>p.person.index===7)){say('浩林',['王爷爷提着篮子出门了。']);return}
+ if(o.id==='aunt'&&!onDuty(6)){talk('market.quiet');return}
+ if(o.id==='aunt'&&biz.greens===1){talk('wang.greens',()=>{biz.greens=2;saveGarden()});return}
+ if(o.id==='shop'&&!onDuty(8)){talk('shop.shut');return}
+ if(o.id==='neighbor'&&visibleLocals.some(p=>p.person.index===7)){talk('road.basket');return}
  if(o.id==='buyer'){
-  if(!onDuty(5)&&(!loaded||trip.sold&&!trip.ended)){say('吴伯留的纸条',['浩林，菜往筐里放。你爷爷和我说好了，钱在秤底下。']);return}
-  if(!loaded){say('吴伯',['浩林，跟你爷爷说一声，往后拔了萝卜就送来。','我这菜店天天开。三角一根，多少都收，省得你守摊。']);return}
-  if(trip.ended){startOrder('buyer');return}
-  if(trip.sold){say('吴伯',['收条拿好，回家让奶奶看看。']);return}
-  sheet='deal';choice=0;audio.cue('wood');return
+  if(trip.ended&&produceValue()){openLife('produce');return}
+  visitBuyer();return
  }
- const lines={
-  toys:['风筝摊的阿姨','挑只燕子看看？线轴拿低点儿，别把旁边的棚子给掀了。'],
-  fruit:['卖梨的大娘','这是去年秋天窖起来的梨。刚拿出来，咬一口还冰牙呢！'],
-  neighbor:['王爷爷','踩着影子跑，别撞上你婶子晾的床单！'],
-  road:['浩林','以后这儿能并排开两辆车。可现在，鞋底下全是土。'],
-  shop:['小卖部阿姨',trip.sold?'想吃冰袋呀？等放暑假再来，给你们留四袋。':'冰柜还没通电呢。你们四个又来算冰袋钱啦？'],
-  locust:['栓柱','当心脑袋！去年这根树枝还够不着你呢。'],
-  school:['浩林','那三个轮胎还在。排节目的时候，丫美非得让我站中间。'],
-  kids:['浩林','丫美和秀秀在这儿画过跳房子的格子，边上的线快叫雨冲没了。'],
-  aunt:['王婶','找收菜的？瞅见那杆秤没，穿蓝褂子的就是。'],
-  truck:['浩林','听见这车声我就知道，街口该让路了。']
+ const again=trip.visits.includes(o.id);
+ const topics={
+  toys:'market.toys',fruit:'market.fruit',neighbor:'road.neighbor',
+  shop:villageMinute>=1080?'store.late':villageMinute<555&&!again?'store.greet':trip.ended?'shop.after':trip.sold?'shop.two':again?'shop.again':'shop.one',
+  locust:again||!loaded||trip.sold?'road.treeAgain':'road.tree',
+  kids:again?'road.kidsAgain':'road.kids',
+  aunt:again?'market.auntAgain':!loaded||trip.sold?'market.auntEmpty':'market.aunt'
  };
- if(lines[o.id]){
-  if(!away()&&trip.visits.indexOf(o.id)<0){trip.visits.push(o.id);saveGarden()}
-  say(lines[o.id][0],[lines[o.id][1]])
+ if(topics[o.id]){
+  if(!away()&&!again){trip.visits.push(o.id);saveGarden()}
+  talk(topics[o.id])
  }
 }
 function goalAt(x,y){
- if(trip.scene==='town'){const p=personAt(x,y);if(p)return p}
+ if(trip.scene==='grove')return westTarget(x,y);
+ if(trip.scene==='town'){
+  if(!overview&&x>=455&&x<695&&y>=105&&y<=177)return backBeds[Math.floor((x-455)/80)];
+  const p=personAt(x,y);if(p)return p
+  if(!overview&&townRoads.legal(x,y)&&((x>896&&x<1068&&y>510&&y<687)||(x>340&&x<444&&y>86&&y<200)))return null
+ }
  return places().find(o=>x>=o.l&&x<=o.r&&y>=(o.id==='owner'?ownerSign():o.t)&&y<=o.b)
 }
 function direct(o,point=o){
  overview=false;keys.clear();hover=null;heading=o;toast=null;
  path=streets().find(hero,point);marker=path.at(-1);
+ if(o&&inDistrict()&&dist(hero.x-o.x,hero.y-o.y)<2){heading=marker=null;path=[];visit(o);return}
  if(o?.person&&path.length){
   // Stop beside a villager instead of walking right through them.
   while(path.length>1&&dist(path.at(-2).x-o.x,path.at(-2).y-o.y)<30)path.pop();
@@ -164,12 +188,14 @@ function streetAction(){
  if(path.length){path=[];heading=marker=null;return}
  const near=closest();
  if(near&&!(near.id==='buyer'&&trip.sold&&!trip.ended))visit(near);
+ else if(trip.scene==='grove')notify('再靠近树干一点，或按 V 看西林。');
  else direct(tripAim())
 }
 function camera(){
+ if(trip.scene==='grove')return westCamera();
  if(trip.scene!=='town')return {zoom:1,x:0,y:0};
  if(overview)return {zoom:H/1086,x:(1448-W*1086/H)/2,y:0};
- const zoom=1.96;
+ const zoom=1.96+1.15*clamp((296-hero.y)/96,0,1)*clamp((hero.x-332)/115,0,1);
  return {zoom,x:clamp(hero.x-W/zoom/2,0,1448-W/zoom),y:clamp(hero.y-H/zoom*.59,0,1086-H/zoom)}
 }
 function worldPoint(x,y){return {x:x/cam.zoom+cam.x,y:y/cam.zoom+cam.y}}
@@ -177,7 +203,7 @@ function walkStreet(dt){
  const town=trip.scene==='town',h=hero,oldX=h.x,oldY=h.y;
  const read=(x,y)=>Number(keys.has(x)||keys.has(y));
  const dx=read('d','arrowright')-read('a','arrowleft'),dy=read('s','arrowdown')-read('w','arrowup');
- let speed=dt*(town?146:308)*(keys.has('shift')?1.52:1);
+ const mode=moveMode();let speed=dt*moveSpeed(trip.scene,mode);
  if(dx||dy){
   path=[];heading=marker=null;overview=false;
   streets().walk(h,dx,dy,speed)
@@ -187,14 +213,11 @@ function walkStreet(dt){
   else{h.x+=a*speed/l;h.y+=b*speed/l;speed=0}
  }
  const delta=dist(h.x-oldX,h.y-oldY);
+ if(inWoods())followFriend(dt,h.x-oldX,h.y-oldY);
  h.moving=delta>.01;
  if(h.moving){
-  h.dir=dir(h.x-oldX,h.y-oldY);walktime+=delta;stepTime-=delta;lastMove=time;
-  if(stepTime<=0){
-   audio.cue(town&&h.x>719&&h.x<835&&h.y>708&&h.y<760?'wood':'step');
-   stepTime=town?29:65
-  }
-  if(town&&dist(trail[0].x-h.x,trail[0].y-h.y)>3){trail.unshift({x:h.x,y:h.y});if(trail.length>19)trail.pop()}
+  h.dir=dir(h.x-oldX,h.y-oldY);advanceSteps(h,delta,mode,trip.scene);
+  if((town||inWoods())&&dist(trail[0].x-h.x,trail[0].y-h.y)>3){trail.unshift({x:h.x,y:h.y});if(trail.length>(town?19:100))trail.pop()}
   arriving=false
  }else if(!arriving){saveGarden();arriving=true}
  if(!path.length){
@@ -205,13 +228,16 @@ function walkStreet(dt){
 function bill(){
  if(sheet!=='confirm'||trip.sold||!loaded||!trip.fair||trip.scene!=='market')return;
  if(!firstSale(choice?4:5))return;sheet=null;audio.cue('win');
- say(onDuty(5)?'吴伯　·　收好零钱':'浩林　·　从秤下取零钱',['一共 '+cash(balance())+'。数清楚喽。',trip.sold===4?'秀秀把留下的那根萝卜装进了里兜。':'丫美把收条叠好，藏到了筐底下。','栓柱说，咱走吧！过木桥，回家给奶奶看看。'])
+ talk(onDuty(5)?(trip.sold===4?'wu.four':'wu.five'):'wu.gone'+trip.sold,()=>notify('收好 '+cash(biz.first)+'，回家找奶奶。',3))
 }
 function sheetAction(){
  if(sheet==='deal'){sheet='confirm';audio.cue('wood')}
  else if(sheet==='confirm')bill();
  else if(sheet==='box'){trip.ended=true;sheet='receipt';saveGarden();audio.cue('win')}
- else if(sheet==='receipt')openBook('sleep')
+ else if(sheet==='receipt'){
+  sheet=null;
+  talk('home.grant',goField)
+ }
 }
 function backSheet(){
  if(bookActive()){bookBack();return}
@@ -220,6 +246,7 @@ function backSheet(){
  else sheet=null
 }
 function sheetClick(x,y){
+ if(lifeActive()){lifeClick(x,y);return}
  if(bookActive()){bookClick(x,y);return}
  if(sheet==='deal'&&y>=358&&y<=558&&x>475&&x<1200){
   choice=y>458?1:0;audio.cue('plink');return
@@ -228,10 +255,27 @@ function sheetClick(x,y){
  if(sheet==='box'||sheet==='receipt'||(x>=806&&x<=1220&&y>600&&y<765))sheetAction()
 }
 function streetClick(x,y){
- if(!quiet&&trip.scene==='town'&&x>=1440&&y>=841){overview=!overview;cam=camera();return}
+ if(!quiet&&trip.scene==='grove'&&!overview&&x>=1190&&x<=1423&&y>=844&&y<=908&&nearbyWest()?.tag){markWestTree();return}
+ if(!quiet&&['town','grove'].includes(trip.scene)&&x>=1440&&y>=841){overview=!overview;cam=camera();return}
  const p=worldPoint(x,y);
- if(overview&&(p.x<0||p.x>1448))return;
+ if(overview&&trip.scene==='town'&&(p.x<0||p.x>1448))return;
  const sign=markers.find(m=>Math.abs(m.x-x)<m.w/2&&Math.abs(m.y-y)<23);
  const o=sign?sign.place:goalAt(p.x,p.y);
  direct(o,o||p)
 }
+
+function visitBuyer(){
+  const here=onDuty(5);
+  if(!loaded){talk(here?'wu.early':'wu.note');return}
+  if(trip.ended){
+   if(!here||!biz.stock){startOrder('buyer');return}
+   if(villageMinute>=1100){talk('wu.near',()=>startOrder('buyer'));return}
+   const topic=biz.last?'wu.afterFair':'wu.again';
+   if(!trip.visits.includes(topic)){
+    talk(topic,()=>{trip.visits.push(topic);saveGarden();startOrder('buyer')})
+   }else startOrder('buyer');
+   return
+  }
+  if(trip.sold){talk(here?'wu.back':'wu.closed');return}
+  talk(here?(villageMinute>=1100?'wu.eve':'wu.first'):'wu.note',()=>{sheet='deal';choice=0});return
+ }

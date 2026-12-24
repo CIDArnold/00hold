@@ -21,5 +21,15 @@ jobs:
           node roads.test.cjs
           node trade.test.cjs
           node residents.test.cjs
+          node stride.test.cjs
+          node motion.test.cjs
+          node field.test.cjs
+          node dialogue.test.cjs
+          node life.test.cjs
+          node grove.test.cjs
+          node household.test.cjs
+          node village-render.test.cjs
+          node village-layers.test.cjs
+          node corpus.cjs
           node build.cjs
           git diff --exit-code -- ..

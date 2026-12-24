@@ -2,10 +2,10 @@
 const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict');
 const env={assert,Image:class{},console};
 const read=f=>fs.readFileSync(f,'utf8');
-vm.runInNewContext(read('gait.js')+'\n'+read('roads.js')+'\n'+read('residents.js')+`
+vm.runInNewContext(read('stride.js')+'\n'+read('motion.js')+'\n'+read('gait.js')+'\n'+read('roads.js')+'\n'+read('residents.js')+`
 const clamp=(v,l,h)=>Math.min(Math.max(v,l),h);
 let count=0;
-for(let i=0;i<9;i++)for(let n=0;n<80;n++){
+for(let i=5;i<9;i++)for(let n=0;n<80;n++){
  const pose=gaitPose(i,i<5?52:70,n/80);
  assert.ok(pose.near.ankleX*pose.armX<=1e-7);
  assert.ok(pose.near.ankleX*pose.far.ankleX<=1e-7);
